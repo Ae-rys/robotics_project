@@ -1,0 +1,40 @@
+#!/usr/bin/env bash
+# Launch a group of experiments x seeds, N_PARALLEL at a time (each run uses ~2.5 CPU cores:
+# 4 env subprocesses + 2 torch threads). Logs go to runs/<name>/seed<k>.log.
+#
+#   scripts/run_experiments.sh table2              # Peng Table II  (lstm_rand, ff_norand, ff_rand, ff_hist_rand)
+#   scripts/run_experiments.sh lstm                # LSTM controls (memory / omniscient critic / no rand)
+#   scripts/run_experiments.sh ablation            # Peng Table III (LSTM policies)
+#   scripts/run_experiments.sh strategies          # Josifovski strategies
+#   PROFILE=gpu N_PARALLEL=2 SEEDS="0 1" scripts/run_experiments.sh table2   # Kaggle GPU
+#   SEEDS="0 1" N_PARALLEL=3 EXTRA="stages.0.timesteps=5e5" scripts/run_experiments.sh table2
+set -euo pipefail
+cd "$(dirname "$0")/.."
+PY=${PY:-.venv/bin/python}
+SEEDS=${SEEDS:-"0 1 2 3"}
+N_PARALLEL=${N_PARALLEL:-4}
+export EXTRA=${EXTRA:-}
+export PROFILE=${PROFILE:-}        # e.g. PROFILE=gpu
+export GPUS=${GPUS:-}              # e.g. GPUS="0 1" on Kaggle T4 x2: jobs are spread round-robin
+
+case "${1:-}" in
+  table2)     CONFIGS="lstm_rand ff_norand ff_rand ff_hist_rand" ;;
+  lstm)       CONFIGS="lstm_rand rdpg_ff_rand lstm_no_omniscient lstm_norand lstm_rand_plain" ;;
+  ablation)   CONFIGS="ablation_fixed_timestep ablation_no_obs_noise ablation_fixed_link_mass ablation_fixed_friction" ;;
+  strategies) CONFIGS="ideal2rand curriculum finetune" ;;
+  *) CONFIGS="$*" ;;
+esac
+[ -z "$CONFIGS" ] && { echo "usage: $0 table2|lstm|ablation|strategies|<config names...>"; exit 1; }
+
+read -r -a gpu_list <<< "$GPUS"
+jobs=(); i=0
+# Seed-major order: seed 0 of every config first, so a partial batch is already a complete comparison.
+for s in $SEEDS; do for c in $CONFIGS; do
+  g=""; [ ${#gpu_list[@]} -gt 0 ] && g=${gpu_list[$((i % ${#gpu_list[@]}))]}
+  jobs+=("$c $s${g:+ $g}"); i=$((i + 1))   # no trailing blank: xargs -L treats it as a line continuation
+done; done
+printf '%s\n' "${jobs[@]}" | xargs -P "$N_PARALLEL" -L 1 bash -c '
+  c=$0; s=$1; [ -n "${2:-}" ] && export CUDA_VISIBLE_DEVICES=$2; mkdir -p runs/$c
+  echo "[start] $c seed$s"
+  '"$PY"' scripts/train.py --config $c.yaml --seed $s ${PROFILE:+--profile $PROFILE} ${EXTRA:+--set $EXTRA} > runs/$c/seed$s.log 2>&1 \
+    && echo "[done ] $c seed$s" || echo "[FAIL ] $c seed$s (see runs/$c/seed$s.log)"'

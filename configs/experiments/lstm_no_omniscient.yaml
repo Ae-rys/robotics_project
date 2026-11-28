@@ -1,0 +1,4 @@
+# Ablation of the omniscient critic: the critic does not receive mu.
+inherit: lstm_rand.yaml
+name: lstm_no_omniscient
+algo: {omniscient_critic: false}

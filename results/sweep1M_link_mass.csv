@@ -1,0 +1,7 @@
+run,seed,param,value,base,success,success_se,ret,final_dist,n
+rdpgff_norand_1M,0,link_mass,0.25,nominal,1.0,0.0,-9.43,0.01616088483150501,100
+rdpgff_norand_1M,0,link_mass,0.5,nominal,1.0,0.0,-9.34,0.01642792889915176,100
+rdpgff_norand_1M,0,link_mass,1.0,nominal,1.0,0.0,-9.3,0.018347865981271142,100
+rdpgff_norand_1M,0,link_mass,2.0,nominal,1.0,0.0,-9.18,0.016918943077822848,100
+rdpgff_norand_1M,0,link_mass,4.0,nominal,1.0,0.0,-9.15,0.017788313674507693,100
+rdpgff_norand_1M,0,link_mass,8.0,nominal,1.0,0.0,-9.17,0.017852091062769984,100

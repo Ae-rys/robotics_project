@@ -1,0 +1,10 @@
+# CPU profile = the defaults (kept explicit so both profiles are documented side by side).
+n_envs: 4
+per_algo:
+  sb3:
+    batch_size: 512
+    net_arch: [256, 256, 256]
+    gradient_steps: 1
+  rdpg:
+    batch_episodes: 32
+    updates_per_collect: 40

@@ -1,0 +1,8 @@
+# Josifovski "curriculum learning": ideal pre-training, then an increasing number of randomized groups.
+inherit: base.yaml
+name: curriculum
+stages:
+  - {domain: nominal, timesteps: 7.5e5}
+  - {domain: curr_1,  timesteps: 8.3e4}
+  - {domain: curr_2,  timesteps: 8.3e4}
+  - {domain: curr_3,  timesteps: 8.4e4}

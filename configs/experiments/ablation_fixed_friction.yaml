@@ -1,0 +1,5 @@
+# Peng Table III ablation: LSTM policy (as in the paper), but 'fixed_friction'.
+inherit: lstm_rand.yaml
+name: ablation_fixed_friction
+stages:
+  - {domain: peng_fixed_friction, timesteps: 1e6}

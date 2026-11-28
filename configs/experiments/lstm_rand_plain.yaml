@@ -1,0 +1,15 @@
+# Peng's plain RDPG: lstm_rand with every stabilizer that is not in the paper switched off.
+# Compare with lstm_rand (same budget, 1-2 seeds) to measure what the additions bring.
+# Kept: HER k=0.8, omniscient critic, LSTM architecture, Adam 5e-4, Polyak target networks, Gaussian
+# exploration noise (Peng: 0.01 rad in joint space; no direct equivalent for Cartesian actions).
+inherit: lstm_rand.yaml
+name: lstm_rand_plain
+algo:
+  twin_critic: false         # TD3: single critic
+  target_noise: 0            # TD3: no target policy smoothing
+  policy_delay: 1            # TD3: actor updated at every critic update
+  clip_target: false         # HER paper: no clipping of TD targets
+  action_l2: 0               # HER paper: no action penalty
+  random_eps: 0              # HER baselines: no uniformly random actions
+  normalize: false           # HER baselines: raw inputs
+  grad_clip: null            # no gradient-norm clipping

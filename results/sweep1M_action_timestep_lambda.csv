@@ -1,0 +1,8 @@
+run,seed,param,value,base,success,success_se,ret,final_dist,n
+rdpgff_norand_1M,0,action_timestep_lambda,25.0,nominal,0.99,0.0099498743710662,-7.02,0.015367720195002628,100
+rdpgff_norand_1M,0,action_timestep_lambda,50.0,nominal,1.0,0.0,-7.58,0.01608215125545882,100
+rdpgff_norand_1M,0,action_timestep_lambda,100.0,nominal,0.99,0.0099498743710662,-8.17,0.016931997036137885,100
+rdpgff_norand_1M,0,action_timestep_lambda,125.0,nominal,1.0,0.0,-8.35,0.01720438545390276,100
+rdpgff_norand_1M,0,action_timestep_lambda,250.0,nominal,1.0,0.0,-8.86,0.016763062255684268,100
+rdpgff_norand_1M,0,action_timestep_lambda,500.0,nominal,1.0,0.0,-9.29,0.017081398597929984,100
+rdpgff_norand_1M,0,action_timestep_lambda,1000.0,nominal,0.99,0.0099498743710662,-9.3,0.018001184654693823,100

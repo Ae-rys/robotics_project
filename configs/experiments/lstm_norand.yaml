@@ -1,0 +1,5 @@
+# Recurrent agent trained without randomization (not in Peng; shows that memory alone doesn't transfer).
+inherit: lstm_rand.yaml
+name: lstm_norand
+stages:
+  - {domain: nominal, timesteps: 1e6}

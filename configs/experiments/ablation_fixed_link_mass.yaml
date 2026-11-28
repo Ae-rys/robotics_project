@@ -1,0 +1,5 @@
+# Peng Table III ablation: LSTM policy (as in the paper), but 'fixed_link_mass'.
+inherit: lstm_rand.yaml
+name: ablation_fixed_link_mass
+stages:
+  - {domain: peng_fixed_link_mass, timesteps: 1e6}

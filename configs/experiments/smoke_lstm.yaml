@@ -1,0 +1,9 @@
+# Tiny RDPG run to check that the pipeline works end-to-end.
+inherit: lstm_rand.yaml
+name: smoke_lstm
+stages:
+  - {domain: nominal,  timesteps: 4000}
+  - {domain: peng_all, timesteps: 4000}
+algo: {learning_starts: 1000, batch_episodes: 8, updates_per_collect: 4}
+eval: {freq: 4000, n_episodes: 5, domains: [nominal, peng_all, real_C]}
+final_eval: {n_episodes: 10}

@@ -1,0 +1,9 @@
+# Tiny run to check that the pipeline works end-to-end (~2-3 min on CPU).
+inherit: base.yaml
+name: smoke
+stages:
+  - {domain: nominal,  timesteps: 6000}
+  - {domain: peng_all, timesteps: 6000}
+algo: {learning_starts: 1000, batch_size: 128}
+eval: {freq: 4000, n_episodes: 5, domains: [nominal, peng_all, real_C]}
+final_eval: {n_episodes: 10}

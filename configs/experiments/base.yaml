@@ -1,0 +1,34 @@
+# Shared defaults. Every experiment file starts with `inherit: base.yaml`.
+name: base
+seed: 0
+out_dir: runs
+env:
+  id: FetchPush-v4
+  max_episode_steps: 50      # FetchPush default (Peng: 100 steps of 0.04 s)
+  history: 0                 # >0 = append k past (obs, action) pairs ("FF + Hist")
+  time_feature: true         # remaining-time feature, standard for HER on Fetch (rl-zoo)
+n_envs: 4
+subproc: true
+init_from: null
+# Training stages: run sequentially with the same model and replay buffer.
+# One stage = plain training; several stages = curriculum / ideal2randomized / fine-tuning.
+stages:
+  - {domain: peng_all, timesteps: 1e6}
+algo:                        # TQC + HER, close to rl-baselines3-zoo FetchPush hyper-parameters
+  name: tqc                  # tqc | sac | td3 | ddpg   (Peng used (R)DDPG)
+  learning_rate: 1e-3
+  buffer_size: 1e6
+  batch_size: 512            # zoo: 2048 (GPU). 512 is a CPU-friendly compromise
+  gamma: 0.95
+  tau: 0.05
+  learning_starts: 2000
+  train_freq: 1
+  gradient_steps: 1          # per vec-env step => 1 update per 4 transitions with n_envs=4 (CPU budget)
+  net_arch: [256, 256, 256]
+  her: {n_sampled_goal: 4, goal_selection_strategy: future}   # k=0.8 relabelling, as Peng
+eval:
+  freq: 25000                # env steps between evaluations
+  n_episodes: 50
+  domains: [nominal, peng_all, real_A, real_B, real_C, real_D, real_E]
+final_eval:
+  n_episodes: 200

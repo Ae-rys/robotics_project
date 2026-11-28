@@ -1,0 +1,15 @@
+# Install:  uv venv .venv --python 3.11 && uv pip install --python .venv/bin/python -r requirements.txt
+#   (add `--extra-index-url https://download.pytorch.org/whl/cpu` for a CPU-only torch)
+gymnasium>=1.0
+gymnasium-robotics==1.4.2
+mujoco==3.3.7          # mujoco>=3.4 breaks gymnasium-robotics 1.4.2 (free-joint assert in set_joint_qpos)
+stable-baselines3>=2.4
+sb3-contrib>=2.4
+torch
+numpy
+pyyaml
+pandas
+matplotlib
+tensorboard
+tqdm
+rich

@@ -1,0 +1,6 @@
+run,seed,param,value,base,success,success_se,ret,final_dist,n
+rdpgff_norand_1M,0,action_delay,0,nominal,1.0,0.0,-9.3,0.018347865981271142,100
+rdpgff_norand_1M,0,action_delay,1,nominal,0.79,0.0407308237088326,-23.76,0.03822596137195758,100
+rdpgff_norand_1M,0,action_delay,2,nominal,0.24,0.04270831300812525,-42.5,0.1273751679108044,100
+rdpgff_norand_1M,0,action_delay,3,nominal,0.12,0.03249615361854384,-45.26,0.1740420139998657,100
+rdpgff_norand_1M,0,action_delay,4,nominal,0.1,0.03,-45.91,0.1669490309685711,100

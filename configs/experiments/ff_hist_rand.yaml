@@ -1,0 +1,6 @@
+# Peng Table II "FF + Hist": MLP fed with the 8 previous observations and actions.
+inherit: base.yaml
+name: ff_hist_rand
+env: {history: 8}
+stages:
+  - {domain: peng_all, timesteps: 1e6}

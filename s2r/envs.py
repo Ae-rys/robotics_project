@@ -1,0 +1,52 @@
+"""Environment factories."""
+
+from __future__ import annotations
+
+import copy
+from typing import Callable
+
+import gymnasium as gym
+import gymnasium_robotics
+from stable_baselines3.common.vec_env import DummyVecEnv, SubprocVecEnv, VecEnv
+
+from .domains import resolve_domain
+from .wrappers import HistoryWrapper, SimToRealWrapper
+
+gym.register_envs(gymnasium_robotics)
+
+DEFAULT_ENV_CFG = dict(id="FetchPush-v4", max_episode_steps=50, history=0, time_feature=True)
+
+
+def make_env(env_cfg: dict | None = None, domain: str | dict | None = None,
+             seed: int | None = None, render_mode: str | None = None) -> gym.Env:
+    cfg = {**DEFAULT_ENV_CFG, **(env_cfg or {})}
+    env = gym.make(cfg["id"], max_episode_steps=int(cfg["max_episode_steps"]), render_mode=render_mode)
+    dom = resolve_domain(domain) if isinstance(domain, str) else dict(domain or {})
+    env = SimToRealWrapper(env, dom, seed=seed)
+    if cfg.get("history", 0):
+        env = HistoryWrapper(env, int(cfg["history"]))
+    if cfg.get("time_feature", False):
+        from sb3_contrib.common.wrappers import TimeFeatureWrapper
+        # TimeFeatureWrapper mutates env.observation_space in place: give it a private copy.
+        env.observation_space = copy.deepcopy(env.observation_space)
+        env = TimeFeatureWrapper(env, max_steps=int(cfg["max_episode_steps"]))
+    env.reset(seed=seed)
+    return env
+
+
+def _thunk(env_cfg, domain, seed) -> Callable[[], gym.Env]:
+    return lambda: make_env(env_cfg, domain, seed)
+
+
+def make_vec_env(env_cfg: dict | None, domain: str | dict | None, n_envs: int = 1,
+                 seed: int = 0, subproc: bool = True) -> VecEnv:
+    dom = resolve_domain(domain) if isinstance(domain, str) else dict(domain or {})
+    fns = [_thunk(env_cfg, dom, seed + 1000 * i) for i in range(n_envs)]
+    vec = SubprocVecEnv(fns) if (subproc and n_envs > 1) else DummyVecEnv(fns)
+    vec.seed(seed)
+    return vec
+
+
+def set_domain(vec_env: VecEnv, domain: str | dict) -> None:
+    dom = resolve_domain(domain) if isinstance(domain, str) else dict(domain or {})
+    vec_env.env_method("set_domain", dom)

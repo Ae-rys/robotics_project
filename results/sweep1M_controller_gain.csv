@@ -1,0 +1,8 @@
+run,seed,param,value,base,success,success_se,ret,final_dist,n
+rdpgff_norand_1M,0,controller_gain,0.1,nominal,0.78,0.04142463035441596,-28.32,0.04233404895411142,100
+rdpgff_norand_1M,0,controller_gain,0.2,nominal,0.92,0.027129319932501072,-20.23,0.030083972981003716,100
+rdpgff_norand_1M,0,controller_gain,0.3,nominal,0.96,0.01959591794226543,-16.59,0.022285485986500583,100
+rdpgff_norand_1M,0,controller_gain,0.5,nominal,0.99,0.0099498743710662,-12.05,0.01774017282605975,100
+rdpgff_norand_1M,0,controller_gain,1.0,nominal,1.0,0.0,-9.3,0.018347865981271142,100
+rdpgff_norand_1M,0,controller_gain,2.0,nominal,0.98,0.013999999999999999,-11.66,0.029580457839252484,100
+rdpgff_norand_1M,0,controller_gain,4.0,nominal,0.74,0.043863424398922615,-20.86,0.16630637873667642,100

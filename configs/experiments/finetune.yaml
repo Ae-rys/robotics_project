@@ -1,0 +1,9 @@
+# Josifovski "fine-tuning": ideal pre-training, then one randomized group at a time.
+inherit: base.yaml
+name: finetune
+stages:
+  - {domain: nominal,      timesteps: 7.5e5}
+  - {domain: only_puck,    timesteps: 6.25e4}
+  - {domain: only_robot,   timesteps: 6.25e4}
+  - {domain: only_latency, timesteps: 6.25e4}
+  - {domain: only_noise,   timesteps: 6.25e4}

@@ -1,0 +1,3 @@
+run,seed,path,domain,success,success_se,ret,final_dist,n
+rdpgff_norand_1M,0,/home/ae-rys/Documents/Info/MVA/pytorch_MVA2026/Robotics/Robotics_project/runs/rdpgff_norand_1M/seed0,real_B,0.94,0.016792855623746668,-12.69,0.025922630296365955,200
+rdpgff_norand_1M,0,/home/ae-rys/Documents/Info/MVA/pytorch_MVA2026/Robotics/Robotics_project/runs/rdpgff_norand_1M/seed0,real_C,0.945,0.01612063894515351,-20.63,0.02645922737123034,200

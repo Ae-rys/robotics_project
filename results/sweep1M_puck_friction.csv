@@ -1,0 +1,10 @@
+run,seed,param,value,base,success,success_se,ret,final_dist,n
+rdpgff_norand_1M,0,puck_friction,0.02,nominal,1.0,0.0,-9.3,0.018347865981271142,100
+rdpgff_norand_1M,0,puck_friction,0.05,nominal,1.0,0.0,-9.3,0.018347865981271142,100
+rdpgff_norand_1M,0,puck_friction,0.1,nominal,1.0,0.0,-9.3,0.018347865981271142,100
+rdpgff_norand_1M,0,puck_friction,0.2,nominal,1.0,0.0,-9.3,0.018347865981271142,100
+rdpgff_norand_1M,0,puck_friction,0.5,nominal,1.0,0.0,-9.3,0.018347865981271142,100
+rdpgff_norand_1M,0,puck_friction,1.0,nominal,1.0,0.0,-9.3,0.018347865981271142,100
+rdpgff_norand_1M,0,puck_friction,2.0,nominal,0.93,0.02551470164434615,-19.01,0.028971155990101825,100
+rdpgff_norand_1M,0,puck_friction,5.0,nominal,0.02,0.013999999999999999,-48.87,0.16757361085278746,100
+rdpgff_norand_1M,0,puck_friction,10.0,nominal,0.0,0.0,-49.91,0.6832576816887845,100

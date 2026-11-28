@@ -1,0 +1,5 @@
+# Peng Table III ablation: LSTM policy (as in the paper), but 'fixed_timestep'.
+inherit: lstm_rand.yaml
+name: ablation_fixed_timestep
+stages:
+  - {domain: peng_fixed_timestep, timesteps: 1e6}

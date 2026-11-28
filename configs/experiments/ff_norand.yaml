@@ -1,0 +1,5 @@
+# Peng Table II "FF no Rand" = Josifovski "ideal simulation".
+inherit: base.yaml
+name: ff_norand
+stages:
+  - {domain: nominal, timesteps: 1e6}

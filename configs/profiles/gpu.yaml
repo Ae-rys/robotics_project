@@ -1,0 +1,10 @@
+# GPU profile (Kaggle T4/P100): merged on top of any experiment with `--profile gpu`.
+n_envs: 4                    # Kaggle gives 4 CPU cores
+per_algo:
+  sb3:                       # tqc / sac / td3 / ddpg: rl-zoo FetchPush hyper-parameters
+    batch_size: 2048
+    net_arch: [512, 512, 512]
+    gradient_steps: 4        # with n_envs=4 => 1 update per transition (zoo ratio)
+  rdpg:                      # Peng et al.: batches of 128 episodes
+    batch_episodes: 128
+    updates_per_collect: 20

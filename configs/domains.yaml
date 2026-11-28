@@ -1,0 +1,73 @@
+# Named dynamics domains. See s2r/domains.py for the parameter list and the spec format:
+#   number          -> fixed value
+#   {low, high, log} -> sampled at every episode (log: true = log-uniform)
+#   missing / null  -> nominal FetchPush value
+#   {base: X, set: {...}} -> inherit domain X, override some params (null = back to nominal)
+
+# --------------------------------------------------------------------------- #
+# Source (training) domains
+# --------------------------------------------------------------------------- #
+nominal: {}                       # "ideal" simulator = standard FetchPush-v4
+
+peng_all:                         # Peng et al. 2018, Table I (adapted to FetchPush, see CLAUDE.md)
+  link_mass:              {low: 0.25, high: 4.0,  log: true}
+  joint_damping:          {low: 0.2,  high: 20.0, log: true}
+  puck_mass:              {low: 0.5,  high: 2.0,  log: true}   # Peng: [0.1, 0.4] kg around a 0.2 kg puck
+  puck_friction:          {low: 0.1,  high: 5.0,  log: true}
+  puck_damping:           {low: 0.01, high: 0.2,  log: true}
+  table_height:           {low: -0.02, high: 0.0}              # Peng: [-0.02, +0.02]; FetchPush gripper starts at table level
+  controller_gain:        {low: 0.5,  high: 2.0,  log: true}
+  action_timestep_lambda: {low: 125,  high: 1000}
+  obs_noise:              0.05                                  # 5% of the running std of each feature
+
+# Ablations, Peng et al. Table III: one group held at its nominal value.
+peng_fixed_timestep:  {base: peng_all, set: {action_timestep_lambda: null}}
+peng_no_obs_noise:    {base: peng_all, set: {obs_noise: null}}
+peng_fixed_link_mass: {base: peng_all, set: {link_mass: null}}
+peng_fixed_friction:  {base: peng_all, set: {puck_friction: null}}
+
+# Josifovski et al. 2022-style single-factor domains (fine-tuning / curriculum strategies).
+only_latency: {action_timestep_lambda: {low: 125, high: 1000}}
+only_noise:   {obs_noise: 0.05}
+only_puck:
+  puck_mass:     {low: 0.5,  high: 2.0, log: true}
+  puck_friction: {low: 0.1,  high: 5.0, log: true}
+  puck_damping:  {low: 0.01, high: 0.2, log: true}
+only_robot:
+  link_mass:       {low: 0.25, high: 4.0,  log: true}
+  joint_damping:   {low: 0.2,  high: 20.0, log: true}
+  controller_gain: {low: 0.5,  high: 2.0,  log: true}
+
+# Curriculum: cumulative.
+curr_1: {base: only_puck}
+curr_2: {base: curr_1, set: {link_mass: {low: 0.25, high: 4.0, log: true}, joint_damping: {low: 0.2, high: 20.0, log: true}, controller_gain: {low: 0.5, high: 2.0, log: true}}}
+curr_3: {base: peng_all}
+
+# --------------------------------------------------------------------------- #
+# Pseudo-"real" target domains (fixed parameters, never seen as such in training).
+# Stand-ins for the physical robot. Keep them FIXED once you start collecting results.
+# --------------------------------------------------------------------------- #
+# Plausible, mildly miscalibrated robot + a different puck. Everything inside the training ranges.
+real_A:
+  link_mass: 1.5
+  joint_damping: 3.0
+  puck_mass: 0.6
+  puck_friction: 0.5
+  puck_damping: 0.05
+  table_height: -0.01
+  controller_gain: 0.7
+  action_timestep_lambda: 150
+  obs_noise: 0.05
+
+# Peng's "packet of chips" robustness test: much more slippery puck.
+real_B: {base: real_A, set: {puck_friction: 0.15, puck_damping: 0.1}}
+
+# Harder: an *unmodelled* effect (1-step actuation delay = 40 ms) + soft controller + heavy, slippery puck.
+real_C: {base: real_A, set: {action_delay: 1, controller_gain: 0.4, puck_mass: 2.5, puck_friction: 0.08}}
+
+# Added after the 1M-step no-randomization pilot (rdpgff_norand_1M): A/B/C turned out too easy (~0.94).
+# Values chosen from the robustness sweeps so that the no-randomization policy drops to 0.3-0.4.
+# Gap INSIDE the randomized ranges (Peng friction range [0.1, 5]): randomization should close it. Pilot: 0.29.
+real_D: {base: real_A, set: {puck_friction: 3.0}}
+# Gap OUTSIDE the randomized ranges: unmodelled 2-step (80 ms) actuation delay. Pilot: 0.40.
+real_E: {base: real_A, set: {action_delay: 2}}

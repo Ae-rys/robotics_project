@@ -1,0 +1,8 @@
+run,seed,param,value,base,success,success_se,ret,final_dist,n
+rdpgff_norand_1M,0,puck_damping,0.01,nominal,1.0,0.0,-9.3,0.018347865981271142,100
+rdpgff_norand_1M,0,puck_damping,0.05,nominal,1.0,0.0,-8.98,0.014809827054123507,100
+rdpgff_norand_1M,0,puck_damping,0.1,nominal,1.0,0.0,-8.88,0.015909258345606955,100
+rdpgff_norand_1M,0,puck_damping,0.2,nominal,1.0,0.0,-8.96,0.014663463640914844,100
+rdpgff_norand_1M,0,puck_damping,0.5,nominal,1.0,0.0,-9.04,0.014925017525330916,100
+rdpgff_norand_1M,0,puck_damping,1.0,nominal,1.0,0.0,-9.03,0.013331322883024944,100
+rdpgff_norand_1M,0,puck_damping,2.0,nominal,1.0,0.0,-8.92,0.014568098586243992,100

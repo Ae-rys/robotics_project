@@ -1,0 +1,8 @@
+# Josifovski "ideal2randomized": ideal pre-training, then all randomization at once.
+# Either run as two stages from scratch (below) or pass --init-from runs/ff_norand/seed<k>/model.zip
+# together with  --set "stages=[{domain: peng_all, timesteps: 2.5e5}]".
+inherit: base.yaml
+name: ideal2rand
+stages:
+  - {domain: nominal,  timesteps: 7.5e5}
+  - {domain: peng_all, timesteps: 2.5e5}

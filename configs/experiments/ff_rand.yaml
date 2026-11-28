@@ -1,0 +1,5 @@
+# Peng Table II "FF": memoryless MLP trained with all dynamics randomized (Josifovski "randomized").
+inherit: base.yaml
+name: ff_rand
+stages:
+  - {domain: peng_all, timesteps: 1e6}

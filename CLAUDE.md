@@ -1,0 +1,172 @@
+# Sim-to-"Real" with Dynamics Randomization: FetchPush reproduction
+
+MVA Robotics school project. Goal: reproduce **Peng, Andrychowicz, Zaremba, Abbeel (2018), "Sim-to-Real
+Transfer of Robotic Control with Dynamics Randomization"** (`articles/sim_to_real.pdf`). No real robot is
+available yet, so the "real world" is **another simulator**: fixed, unseen dynamics settings of the same
+MuJoCo FetchPush ("sim-to-sim"). Josifovski et al. 2022 (`articles/sim_to_real_2022.pdf`) is the model for
+the experimental protocol: randomization strategies compared under identical conditions, several seeds,
+same evaluation in source and target. Its repo only hosts the project page, with no code. Cong et al.
+(`articles/self_adapting.pdf`) is related work: LSTM dynamics model + MPPI for pushing, with DR + HER.
+
+## Environment
+
+```bash
+uv venv .venv --python 3.11
+uv pip install --python .venv/bin/python -r requirements.txt --extra-index-url https://download.pytorch.org/whl/cpu
+```
+- Always run with `.venv/bin/python`. Machine: 12 CPU cores, **no GPU**.
+- **`mujoco==3.3.7` is pinned on purpose.** mujoco ≥ 3.4 breaks gymnasium-robotics 1.4.2 (`set_joint_qpos`
+  assertion on the free joint at `gym.make`).
+- The "AdroitHand… reward functions were updated" warning on import is harmless (gymnasium-robotics).
+
+## Layout
+
+```
+s2r/domains.py      dynamics parameters (PARAMS), domain specs, sampling of mu, configs/domains.yaml loader
+s2r/wrappers.py     SimToRealWrapper (applies mu to the MuJoCo model, random action timestep, obs noise,
+                    action delay); HistoryWrapper (FF + Hist)
+s2r/envs.py         make_env / make_vec_env / set_domain
+s2r/rdpg.py         recurrent agent: LSTM actor/critic (Peng Fig. 4), RDPG + episode-level HER,
+                    omniscient critic, own training loop (train_rdpg). Hyper-parameters: DEFAULTS
+s2r/evaluation.py   run_episodes (calls model.reset_state() per episode if present), evaluate_domains,
+                    DomainEvaluator (eval.csv learning curves), MultiDomainEvalCallback (SB3 wrapper of it)
+s2r/config.py       YAML experiment configs with `inherit:` and `--set a.b=value` overrides
+s2r/runs.py         find/load trained runs
+configs/domains.yaml          all named domains: nominal, peng_all, ablations, single-factor, real_A/B/C
+configs/experiments/*.yaml    one file per experiment (all inherit base.yaml; lstm_* / ablation_* inherit lstm_rand.yaml)
+scripts/train.py              train one config x seed  -> runs/<name>/seed<k>/
+scripts/evaluate.py           evaluate runs on domains -> results/*.csv
+scripts/sweep.py              success vs one parameter -> results/sweep_<param>.csv
+scripts/plot.py               curves | bars | sweep  -> figures/*.png (+ markdown table)
+scripts/check_env.py          gap (Peng Fig. 5 analogue) | sample | render | video (side-by-side GIFs -> figures/videos/)
+scripts/run_experiments.sh    batch launcher (table2 | lstm | ablation | strategies), parallel; PROFILE=gpu, GPUS="0 1"
+scripts/pack_for_kaggle.sh    zip the code for a Kaggle Dataset
+configs/profiles/{cpu,gpu}.yaml  hardware profiles merged with --profile
+kaggle/s2r_kaggle.ipynb       Kaggle GPU runner notebook
+```
+
+## Typical workflow
+
+```bash
+.venv/bin/python scripts/train.py --config smoke.yaml                 # 3-min end-to-end check (TQC)
+.venv/bin/python scripts/train.py --config smoke_lstm.yaml            # 30-s end-to-end check (RDPG/LSTM)
+.venv/bin/python scripts/check_env.py gap                             # visualize the sim/"real" gap
+scripts/run_experiments.sh table2                                     # 4 configs x 4 seeds (long!)
+.venv/bin/python scripts/plot.py curves runs/lstm_rand runs/ff_norand runs/ff_rand runs/ff_hist_rand
+.venv/bin/python scripts/evaluate.py runs/lstm_rand runs/ff_norand runs/ff_rand runs/ff_hist_rand --out results/table2.csv
+.venv/bin/python scripts/plot.py bars results/table2.csv
+.venv/bin/python scripts/sweep.py runs/ff_norand runs/ff_rand --param puck_friction --values 0.05 0.1 0.2 0.5 1 2 5 10
+```
+Override anything from the CLI: `--set stages.0.timesteps=3e5 algo.batch_size=256 env.history=8`.
+
+## Mapping paper -> implementation
+
+| Peng et al. 2018 | Here |
+|---|---|
+| Fetch arm, puck pushing, MuJoCo, sim dt 0.002 s, 20 substeps (0.04 s/control step) | `FetchPush-v4`, same dt and substeps |
+| sparse reward, goal on table, success = within threshold **at the final step** | native sparse reward; threshold 0.05 m (Peng 0.07 m); success = `is_success` at last step |
+| 100 steps/episode | 50 (FetchPush default; `env.max_episode_steps`) |
+| 7-D **joint-space** relative position targets | 4-D **Cartesian** end-effector deltas via mocap weld (gripper blocked) |
+| HER k=0.8 + RDPG, omniscient critic | LSTM agent: `s2r/rdpg.py` (RDPG + TD3 tricks, HER `future` k=0.8, critic gets mu). FF baselines: TQC + HER (SB3) |
+| Table I ranges | `configs/domains.yaml: peng_all` (see below) |
+| obs noise N(0, 0.05 · running std) per feature | same (`obs_noise`), applied to `observation` only; goals stay clean |
+| dt = 0.04 + Exp(λ), λ ~ U[125,1000] per episode, dt redrawn each step | same, via a variable number of MuJoCo substeps (stochastic rounding) |
+| Architectures: LSTM / FF / FF+Hist(8) / FF no Rand | `lstm_rand` / `ff_rand` / `ff_hist_rand` / `ff_norand` |
+| Table III ablations (LSTM policies) | `ablation_*` configs (inherit `lstm_rand`) |
+| (not in Peng) controls | `rdpg_ff_rand` (same RDPG, no LSTM: isolates memory), `lstm_no_omniscient`, `lstm_norand`, `lstm_rand_plain` (no stabilizers) |
+| Real robot | pseudo-real fixed domains `real_A`, `real_B` (slippery, the "chips bag" test), `real_C` (+ unmodelled 1-step delay); harder `real_D` (friction 3, inside the randomized range) and `real_E` (unmodelled 2-step delay) |
+
+Deviations forced by FetchPush, to document in the report:
+- **Control is Cartesian through a mocap weld.** Link masses and joint damping therefore have a much weaker
+  effect than with Peng's joint position controller. "Controller gains" are mapped to the stiffness of the
+  weld (timeconst / sqrt(gain)).
+- **Puck mass** is a multiplier on the 2 kg FetchPush box. Peng used [0.1, 0.4] kg for a 0.2 kg puck, so the
+  range here is [0.5, 2]x.
+- **Table height** is lowered only, in [-0.02, 0]. The FetchPush gripper starts at table level, so raising
+  the table makes it go through the table. Table, puck and goal are all shifted.
+- `action_delay` is **not** in Peng's set. It is used only in `real_C` and `real_E`, to model an *unmodelled* reality
+  gap (the real robot always has effects that the randomization does not cover).
+
+## Recurrent agent (s2r/rdpg.py), design notes
+
+- z_t = LSTM memory of (s_t, a_{t-1}). It is reset at every episode start: `reset_state()` for
+  evaluation, a zero state for training unrolls. The goal enters **only** the feedforward branch, as in
+  Peng. That is why per-timestep HER relabelling is valid: relabelling g does not change z_t.
+- Training unrolls whole stored episodes (T = 50) from a zero state with the actions **actually executed**
+  (noisy) as a_{t-1}. The online step-by-step forward and the sequence forward are checked to agree.
+- Reward is recomputed in the buffer as -(||ag_{t+1} - g_t|| > distance_threshold). This matches FetchPush's
+  sparse reward; update `RDPG.reward_fn` if the env's reward changes.
+- Beyond Peng's plain RDPG, these options are on by default for stability (all configurable): twin
+  critics + target smoothing + policy delay (TD3), target clipping to [-1/(1-γ), 0], action L2,
+  HER-style obs/goal/mu normalization (clip 5, `normalize`), random-action exploration (eps 0.3) +
+  Gaussian noise 0.2, gradient clipping. **`lstm_rand_plain` switches all of them off** (Peng's plain
+  RDPG). Report which variant produced each number.
+- Models are saved as `model.pt` (torch dict with dims, cfg, nets, optimizers, normalizers); load with
+  `RDPG.load`. `--init-from` works for fine-tuning.
+- Configs: an experiment that switches `algo.name` relative to its parent **replaces** the whole `algo`
+  block (s2r/config.py). Profiles put algorithm-specific keys under `per_algo: {sb3: ..., rdpg: ...}`.
+
+## Conventions and invariants
+
+- **Domain spec**: number = fixed; `{low, high, log}` = sampled per episode; missing/null = nominal;
+  `{base: X, set: {...}}` = inheritance. Per-link/per-joint params are sampled independently per element.
+- `mu` (from `sample_domain`) always contains every key in `PARAMS`. `mu_to_vector(mu)` gives a fixed
+  25-D vector, ready for an omniscient critic.
+- **Do not change `real_A/B/C` once results are collected**: they are the "real world". Add new targets
+  instead (`real_D`, ...).
+- Evaluation uses fixed seeds (`seed + episode`) so that all models see the same episodes (common random
+  numbers). Report the mean ± std **over training seeds** (Peng: 4 seeds; Josifovski: 5).
+- The nominal model is restored before every sample (`SimToRealWrapper._nom`), so parameters never drift.
+- `TimeFeatureWrapper` mutates the wrapped env's `observation_space` in place. `make_env` deep-copies the
+  space first. Keep that copy.
+- Stages in a config share the model **and the replay buffer**. A domain change takes effect at the next
+  episode reset.
+
+## Compute budget (measured)
+
+- Raw sim: ~1100 steps/s per env. Training is dominated by gradient updates: TQC [256]x3, batch 512, 2 torch
+  threads ≈ 20 updates/s. With `n_envs: 4, gradient_steps: 1` that gives about **1M env steps in ~3.5 h per run**.
+- With 12 cores, run about 4 trainings in parallel (`N_PARALLEL=4`). Table II with 3 configs x 4 seeds takes
+  about 10–11 h. For a first pass use 2 seeds and `EXTRA="stages.0.timesteps=5e5"`.
+- RDPG (LSTM 128, 32 episodes x 10 updates per 4 collected episodes): ~156 env steps/s on CPU, so ~1.8 h per
+  1M steps. The GPU profile uses Peng's batch of 128 episodes and 20 updates per collect.
+- Pilot (2026-11-28): TQC on nominal with the CPU profile was still at chance (~0.1) after 117k steps
+  (~29k updates); the entropy coefficient collapsed to ~5e-4. The wrapper is verified identical to raw
+  FetchPush on the nominal domain, so this is an update-budget/hyper-parameter question, not an env bug.
+  Prefer the GPU profile (1 update per transition). Check `runs/*/eval.csv`: nominal success should rise
+  toward ≥ 0.9.
+- All 150k-step pilots (TQC, TQC with ent_coef=0.05, RDPG-FF) stayed at chance (0.08): too short, not a bug.
+  `runs/rdpgff_norand_1M` (RDPG, recurrent=false, updates_per_collect=40, nominal, 228 steps/s, 73 min):
+  chance until ~300k, takeoff at 450–500k, nominal 1.00 from 700k. **Budget: ≥ 1M steps per run.**
+  Final (200 ep): nominal 0.995, peng_all 0.67, real_A 0.95, real_B 0.94, real_C 0.94.
+  => real_A/B/C are too easy: the no-randomization policy already transfers. Hence real_D / real_E.
+- Sweeps of that policy (`results/sweep1M_*.csv`, `figures/sweep1M_*.png`): it only breaks on puck friction
+  (≥ 2–5), action delay (≥ 2), obs noise (≥ 0.5x std) and, mildly, extreme controller gain. Puck mass/damping,
+  link mass, joint damping and timestep jitter have no effect (mocap control). Expect weak ablation effects
+  for those parameters.
+
+## Kaggle GPU workflow
+
+Training is dominated by gradient updates, so a GPU helps a lot. The simulation stays on the CPU.
+- `configs/profiles/gpu.yaml` gives rl-zoo-like settings: batch 2048, [512]x3, 1 update per transition.
+  Apply it with `--profile gpu` (`train.py`) or `PROFILE=gpu` (`run_experiments.sh`). Never use it on CPU:
+  it is far too slow there.
+- `scripts/pack_for_kaggle.sh` creates `dist/s2r_code.zip`. Upload it as a Kaggle Dataset and run
+  `kaggle/s2r_kaggle.ipynb`: install, smoke test, fps benchmark, `run_experiments.sh` with
+  `GPUS="0 1" N_PARALLEL=2`, evaluate, plots, and `s2r_results.zip` to download.
+- Kaggle limits: 4 CPU cores, 12 h per session, ~30 GPU-h per week. Use "Save & Run All" for long runs.
+  On Kaggle, do **not** reinstall torch.
+- Results from Kaggle (`runs/`, `results/`) unzip directly into the local project; evaluation and
+  sweeps run fine on CPU.
+
+## Roadmap / TODO
+
+1. Confirm that learning works and calibrate the step budget (pilots: TQC and RDPG on nominal).
+2. Table II analogue: `lstm_rand`, `ff_norand`, `ff_rand`, `ff_hist_rand` x 4 seeds, evaluated on
+   `peng_all` ("sim") and `real_A/B/C` ("real").
+3. Table III ablations; Josifovski strategies (`ideal2rand`, `curriculum`, `finetune`).
+4. Robustness sweeps (`sweep.py`) over puck_friction, controller_gain, action_delay, puck_mass.
+5. LSTM controls: `rdpg_ff_rand` (memory effect), `lstm_no_omniscient`, `lstm_norand`, `lstm_rand_plain`
+   (plain RDPG vs. with stabilizers, 1-2 seeds).
+6. Optional, closer to Peng: joint-space position control instead of mocap.
+7. Later, real robot: keep the same `evaluate.py` protocol.

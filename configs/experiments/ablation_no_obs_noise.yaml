@@ -1,0 +1,5 @@
+# Peng Table III ablation: LSTM policy (as in the paper), but 'no_obs_noise'.
+inherit: lstm_rand.yaml
+name: ablation_no_obs_noise
+stages:
+  - {domain: peng_no_obs_noise, timesteps: 1e6}
