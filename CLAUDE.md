@@ -18,6 +18,7 @@ uv pip install --python .venv/bin/python -r requirements.txt --extra-index-url h
 - **`mujoco==3.3.7` is pinned on purpose.** mujoco ≥ 3.4 breaks gymnasium-robotics 1.4.2 (`set_joint_qpos`
   assertion on the free joint at `gym.make`).
 - The "AdroitHand… reward functions were updated" warning on import is harmless (gymnasium-robotics).
+- `drake` (pydrake 1.51 tested) is only needed for the `drake_*` domains (second physics engine).
 
 ## Layout
 
@@ -32,6 +33,8 @@ s2r/evaluation.py   run_episodes (calls model.reset_state() per episode if prese
                     DomainEvaluator (eval.csv learning curves), MultiDomainEvalCallback (SB3 wrapper of it)
 s2r/config.py       YAML experiment configs with `inherit:` and `--set a.b=value` overrides
 s2r/runs.py         find/load trained runs
+s2r/drake_fetch.py  FetchPush rebuilt in Drake (second engine as pseudo-"real"): MJCF conversion, DrakeFetchSim
+                    (joint PD + IK), DrakeFetchPushEnv (same obs/goal/reward/RNG as FetchPush-v4), domain wrapper
 configs/domains.yaml          all named domains: nominal, peng_all, ablations, single-factor, real_A/B/C
 configs/experiments/*.yaml    one file per experiment (all inherit base.yaml; lstm_* / ablation_* inherit lstm_rand.yaml)
 scripts/train.py              train one config x seed  -> runs/<name>/seed<k>/
@@ -75,6 +78,7 @@ Override anything from the CLI: `--set stages.0.timesteps=3e5 algo.batch_size=25
 | Table III ablations (LSTM policies) | `ablation_*` configs (inherit `lstm_rand`) |
 | (not in Peng) controls | `rdpg_ff_rand` (same RDPG, no LSTM: isolates memory), `lstm_no_omniscient`, `lstm_norand`, `lstm_rand_plain` (no stabilizers) |
 | Real robot | pseudo-real fixed domains `real_A`, `real_B` (slippery, the "chips bag" test), `real_C` (+ unmodelled 1-step delay); harder `real_D` (friction 3, inside the randomized range) and `real_E` (unmodelled 2-step delay) |
+| Real robot, other physics | `drake_nominal`, `drake_A`..`drake_E`: same scene and targets simulated by **Drake** (`engine: drake`) |
 
 Deviations forced by FetchPush, to document in the report:
 - **Control is Cartesian through a mocap weld.** Link masses and joint damping therefore have a much weaker
@@ -86,6 +90,39 @@ Deviations forced by FetchPush, to document in the report:
   the table makes it go through the table. Table, puck and goal are all shifted.
 - `action_delay` is **not** in Peng's set. It is used only in `real_C` and `real_E`, to model an *unmodelled* reality
   gap (the real robot always has effects that the randomization does not cover).
+
+## Drake "real world" (s2r/drake_fetch.py)
+
+- A domain with `engine: drake` runs in Drake instead of MuJoCo (`make_env` branches on it; `drake: {...}`
+  passes `DrakeFetchSim` kwargs, e.g. `contact_model`, `kp`, `kd`, `hydro_modulus`). Evaluation only: no rendering.
+- Scene: FetchPush's own MJCF, flattened for Drake's parser (includes inlined, STL -> OBJ cached in
+  `.cache/drake_fetch/`, massless camera bodies removed). Base, torso, head and fingers are welded at the MuJoCo
+  reset pose; 7 arm joints + the free box remain. FK matches MuJoCo to 0.1 mm.
+- Control (no mocap weld): every 0.04 s, target = grip + 0.05 a[:3], damped least-squares IK (gripper pointing
+  down, null-space pull to the reset posture), implicit joint PD (Kp 1e4, Kd 300, tuned to match the weld's
+  free-space tracking) + gravity compensation. MuJoCo armature kept as rotor inertia. Target z is floored
+  2 mm above the table (GRIP_Z_MIN): with stiff contact, MuJoCo's reset pose (fingers 5 mm in the table) jams the
+  hand. So the observed gripper z at reset is 0.4205 in Drake vs 0.4136 in MuJoCo.
+- Contact: SAP + **hydroelastic** (compliant box E = 1e7 Pa, rigid table and fingers; point fallback elsewhere).
+  With point contact the resting box rocks (box-on-box gives a single contact point).
+- Same episodes: `reset(seed)` makes the same RNG calls as MujocoFetchEnv, so box start and goal are identical.
+- Domain parameters: link_mass, joint_damping, puck_mass, puck_friction (set on box **and** table, because Drake
+  combines friction as 2ab/(a+b), MuJoCo as max), controller_gain (Kp x g, Kd x sqrt g; rebuilds the plant),
+  action_timestep_lambda, obs_noise, action_delay. table_height and puck_damping raise NotImplementedError,
+  so `drake_A..E` = `real_A..E` with those two at nominal.
+- ~110-170 control steps/s (about 3x slower than MuJoCo): 200 episodes ≈ 1.5-3 min per domain.
+- Rendering (`render_mode="rgb_array"`, so `check_env.py video ... drake_nominal` works): the Drake state is copied
+  into a never-stepped MuJoCo FetchPush "mirror" and drawn by MuJoCo (same meshes and camera).
+- Main physics difference found: at μ = 1 the 5 cm box **tips over** while pushed in Drake (cube pushed near
+  mid-height is at the tipping limit for μ ≈ 1); MuJoCo's soft contacts mostly let it slide. Robust to the contact
+  stiffness (E 1e6-1e8: success 0.85-0.92).
+- Pilot `rdpgff_norand_1M` (100 ep): nominal MuJoCo 1.00 / Drake 0.86; drake_A 0.99, B 0.64, C 0.38, D 0.37,
+  E 0.44 (MuJoCo real_*: 0.95, 0.94, 0.94, 0.29, 0.41). Drake friction 0.5 -> 0.99, friction 2 -> 0.56 (MuJoCo 0.92).
+- **real_D vs drake_D are not comparable.** In MuJoCo, real_D is hard because of the **1 cm lower table combined with
+  friction 3** (friction 3 alone 0.95; real_D without table_height/puck_damping 0.91; friction 3 + table -0.01:
+  0.25). drake_D has no table offset; it is hard because of friction itself (box tips over): friction 3 alone 0.56,
+  drake_D 0.37 (100 ep, seed 12345). So the real_D "friction" target actually tests a table-height x friction
+  interaction in MuJoCo.
 
 ## Recurrent agent (s2r/rdpg.py), design notes
 
@@ -169,4 +206,5 @@ Training is dominated by gradient updates, so a GPU helps a lot. The simulation 
 5. LSTM controls: `rdpg_ff_rand` (memory effect), `lstm_no_omniscient`, `lstm_norand`, `lstm_rand_plain`
    (plain RDPG vs. with stabilizers, 1-2 seeds).
 6. Optional, closer to Peng: joint-space position control instead of mocap.
-7. Later, real robot: keep the same `evaluate.py` protocol.
+7. Evaluate all Table II runs on `drake_*` as a second, physics-different "real world".
+8. Later, real robot: keep the same `evaluate.py` protocol.

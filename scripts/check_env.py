@@ -5,6 +5,7 @@
     python scripts/check_env.py sample peng_all -n 5  # print a few sampled dynamics vectors mu
     python scripts/check_env.py render real_C --model runs/ff_rand/seed0   # watch a policy (needs a display)
     python scripts/check_env.py video nominal real_D real_E --model runs/ff_rand/seed0 -n 4
+    python scripts/check_env.py video nominal drake_nominal --model runs/ff_norand/seed0   # MuJoCo vs Drake
         # side-by-side GIF: same episodes (same initial state and goal) under each domain -> figures/videos/
 """
 
@@ -114,10 +115,11 @@ def cmd_video(args):
         return np.asarray(im)
 
     frames, summary = [], {d: [] for d in args.domains}
-    for ep in range(args.n):
+    seeds = args.seeds or [args.seed + ep for ep in range(args.n)]
+    for ep, ep_seed in enumerate(seeds):
         per_dom = {}
         for d, env in envs.items():
-            obs, _ = env.reset(seed=args.seed + ep)
+            obs, _ = env.reset(seed=ep_seed)
             if model is not None and hasattr(model, "reset_state"):
                 model.reset_state()
             imgs, done, info = [env.render()], False, {}
@@ -165,6 +167,7 @@ def main():
     v.add_argument("--model", default=None)
     v.add_argument("-n", type=int, default=4, help="episodes (same seeds in every domain)")
     v.add_argument("--seed", type=int, default=0)
+    v.add_argument("--seeds", type=int, nargs="+", default=None, help="explicit episode seeds (overrides -n/--seed)")
     v.add_argument("--size", type=int, default=320, help="tile size in pixels")
     v.add_argument("--fps", type=int, default=25, help="25 = real time (0.04 s per control step)")
     v.add_argument("--hold", type=int, default=15, help="frames to hold the final state")

@@ -4,7 +4,8 @@ MVA Robotics project: a reproduction of Peng et al. (2018), *Sim-to-Real Transfe
 Dynamics Randomization*, on the Gymnasium-Robotics `FetchPush-v4` task (MuJoCo).
 
 No real robot is available yet, so the "real world" is **another simulator**: fixed dynamics settings that
-the policy never sees during training (`real_A` to `real_E` in `configs/domains.yaml`). Policies are trained with or
+the policy never sees during training (`real_A` to `real_E` in `configs/domains.yaml`), and the same scene
+simulated by a **different physics engine**, Drake (`drake_nominal`, `drake_A` to `drake_E`). Policies are trained with or
 without dynamics randomization and evaluated on these targets. The protocol follows Josifovski et al. (2022): several
 seeds, identical evaluation episodes for every model.
 
@@ -27,7 +28,8 @@ uv venv .venv --python 3.11
 uv pip install --python .venv/bin/python -r requirements.txt --extra-index-url https://download.pytorch.org/whl/cpu
 ```
 
-`mujoco==3.3.7` is pinned on purpose: newer versions break gymnasium-robotics 1.4.2.
+`mujoco==3.3.7` is pinned on purpose: newer versions break gymnasium-robotics 1.4.2. `drake` is only needed for
+the `drake_*` evaluation domains.
 
 ## Usage
 
@@ -55,6 +57,8 @@ budget and the roadmap.
 - Robustness sweeps are in `results/sweep1M_*.csv` and `figures/sweep1M_*.png`. The policy only breaks on puck
   friction, action delay and observation noise. Because control goes through a Cartesian mocap weld, mass and
   damping have almost no effect.
+- Drake as "reality" (`s2r/drake_fetch.py`): the nominal policy drops from 1.00 (MuJoCo) to 0.86 (Drake). The main
+  cause is that the box tips over in Drake when pushed with friction 1, while it slides in MuJoCo.
 - The Table II experiments are running.
 
 ## Main deviations from Peng et al.

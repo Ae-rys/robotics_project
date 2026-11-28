@@ -71,3 +71,15 @@ real_C: {base: real_A, set: {action_delay: 1, controller_gain: 0.4, puck_mass: 2
 real_D: {base: real_A, set: {puck_friction: 3.0}}
 # Gap OUTSIDE the randomized ranges: unmodelled 2-step (80 ms) actuation delay. Pilot: 0.40.
 real_E: {base: real_A, set: {action_delay: 2}}
+
+# ---------------------------------------------------------------------------------------------------------
+# Second physics engine as "reality": the same scene simulated by Drake (s2r/drake_fetch.py): joint PD + IK
+# instead of the mocap weld, hydroelastic contact, real arm inertia. `engine: drake` selects it; `drake: {...}`
+# passes DrakeFetchSim arguments (e.g. contact_model, kp, kd). table_height and puck_damping are not
+# supported in Drake, so the drake_* versions of real_* use their nominal values.
+drake_nominal: {engine: drake}
+drake_A: {base: real_A, set: {engine: drake, table_height: null, puck_damping: null}}
+drake_B: {base: real_B, set: {engine: drake, table_height: null, puck_damping: null}}
+drake_C: {base: real_C, set: {engine: drake, table_height: null, puck_damping: null}}
+drake_D: {base: real_D, set: {engine: drake, table_height: null, puck_damping: null}}
+drake_E: {base: real_E, set: {engine: drake, table_height: null, puck_damping: null}}

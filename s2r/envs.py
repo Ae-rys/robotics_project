@@ -20,9 +20,19 @@ DEFAULT_ENV_CFG = dict(id="FetchPush-v4", max_episode_steps=50, history=0, time_
 def make_env(env_cfg: dict | None = None, domain: str | dict | None = None,
              seed: int | None = None, render_mode: str | None = None) -> gym.Env:
     cfg = {**DEFAULT_ENV_CFG, **(env_cfg or {})}
-    env = gym.make(cfg["id"], max_episode_steps=int(cfg["max_episode_steps"]), render_mode=render_mode)
     dom = resolve_domain(domain) if isinstance(domain, str) else dict(domain or {})
-    env = SimToRealWrapper(env, dom, seed=seed)
+    engine = dom.pop("engine", "mujoco")  # domains with `engine: drake` run in Drake (pseudo-"real" world)
+    if engine == "drake":
+        from .drake_fetch import make_drake_env, wrap_drake
+
+        assert cfg["id"] == "FetchPush-v4", "Drake: FetchPush only"
+        env = make_drake_env(int(cfg["max_episode_steps"]), render_mode=render_mode, **dom.pop("drake", {}))
+        env = wrap_drake(env, dom, seed)
+    elif engine == "mujoco":
+        env = gym.make(cfg["id"], max_episode_steps=int(cfg["max_episode_steps"]), render_mode=render_mode)
+        env = SimToRealWrapper(env, dom, seed=seed)
+    else:
+        raise ValueError(f"unknown engine {engine!r}")
     if cfg.get("history", 0):
         env = HistoryWrapper(env, int(cfg["history"]))
     if cfg.get("time_feature", False):

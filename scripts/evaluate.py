@@ -4,6 +4,9 @@
     python scripts/evaluate.py runs/ff_norand runs/ff_rand runs/ff_hist_rand \
         --domains peng_all real_A real_B real_C real_D real_E --episodes 200 --out results/table2.csv
 
+    python scripts/evaluate.py runs/ff_norand --domains nominal drake_nominal drake_A drake_D --out results/drake.csv
+        # drake_* domains run in a second physics engine (Drake, s2r/drake_fetch.py), ~3x slower than MuJoCo
+
 Each episode uses seed (base_seed + i) for every model => common random numbers across models.
 """
 

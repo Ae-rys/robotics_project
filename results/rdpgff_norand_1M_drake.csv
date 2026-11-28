@@ -1,0 +1,10 @@
+run,seed,path,domain,success,success_se,ret,final_dist,n
+rdpgff_norand_1M,0,/home/ae-rys/Documents/Info/MVA/pytorch_MVA2026/Robotics/Robotics_project/runs/rdpgff_norand_1M/seed0,nominal,0.995,0.004987484335815002,-10.14,0.019604766799265073,200
+rdpgff_norand_1M,0,/home/ae-rys/Documents/Info/MVA/pytorch_MVA2026/Robotics/Robotics_project/runs/rdpgff_norand_1M/seed0,real_A,0.95,0.015411035007422443,-12.63,0.02549923069598345,200
+rdpgff_norand_1M,0,/home/ae-rys/Documents/Info/MVA/pytorch_MVA2026/Robotics/Robotics_project/runs/rdpgff_norand_1M/seed0,real_D,0.295,0.03224709289222829,-39.835,0.07295992444662333,200
+rdpgff_norand_1M,0,/home/ae-rys/Documents/Info/MVA/pytorch_MVA2026/Robotics/Robotics_project/runs/rdpgff_norand_1M/seed0,drake_nominal,0.85,0.025248762345905194,-19.27,0.04900469460712488,200
+rdpgff_norand_1M,0,/home/ae-rys/Documents/Info/MVA/pytorch_MVA2026/Robotics/Robotics_project/runs/rdpgff_norand_1M/seed0,drake_A,0.995,0.004987484335815002,-12.095,0.016506396712687298,200
+rdpgff_norand_1M,0,/home/ae-rys/Documents/Info/MVA/pytorch_MVA2026/Robotics/Robotics_project/runs/rdpgff_norand_1M/seed0,drake_B,0.665,0.033374765916782095,-25.89,0.06979112622766571,200
+rdpgff_norand_1M,0,/home/ae-rys/Documents/Info/MVA/pytorch_MVA2026/Robotics/Robotics_project/runs/rdpgff_norand_1M/seed0,drake_C,0.32,0.032984845004941275,-35.315,0.08234869009295159,200
+rdpgff_norand_1M,0,/home/ae-rys/Documents/Info/MVA/pytorch_MVA2026/Robotics/Robotics_project/runs/rdpgff_norand_1M/seed0,drake_D,0.425,0.03495532863527391,-36.92,0.15272811650604423,200
+rdpgff_norand_1M,0,/home/ae-rys/Documents/Info/MVA/pytorch_MVA2026/Robotics/Robotics_project/runs/rdpgff_norand_1M/seed0,drake_E,0.43,0.03500714212842859,-38.535,0.08331438584592422,200

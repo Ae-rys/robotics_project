@@ -13,3 +13,4 @@ matplotlib
 tensorboard
 tqdm
 rich
+drake>=1.30           # optional: Drake as a second physics engine (pseudo-"real" world, s2r/drake_fetch.py)
