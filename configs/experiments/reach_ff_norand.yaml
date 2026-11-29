@@ -1,0 +1,8 @@
+# Task comparison (FetchReach-v4): FF, no randomization (Peng 'FF no Rand'). Same RDPG hyper-parameters as ff_norand.yaml; only the task,
+# budget and domains change. Budget: Reach is solved by HER in ~1e4-2e4 steps (sanity_reach_rdpg); 2e5 leaves a 10x margin for the randomized runs.
+inherit: ff_norand.yaml
+name: reach_ff_norand
+env: {id: FetchReach-v4}
+stages:
+  - {domain: nominal, timesteps: 2e5}
+eval: {freq: 1e4, domains: [nominal, reach_all, reach_real_A, reach_real_B, reach_real_C, reach_real_D, reach_real_E]}

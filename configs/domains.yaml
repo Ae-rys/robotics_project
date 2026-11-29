@@ -83,3 +83,30 @@ drake_B: {base: real_B, set: {engine: drake, table_height: null, puck_damping: n
 drake_C: {base: real_C, set: {engine: drake, table_height: null, puck_damping: null}}
 drake_D: {base: real_D, set: {engine: drake, table_height: null, puck_damping: null}}
 drake_E: {base: real_E, set: {engine: drake, table_height: null, puck_damping: null}}
+
+# ---------------------------------------------------------------------------------------------------------
+# Other tasks (CLAUDE.md "Tasks"). Domains are task-agnostic dicts; these ones are tuned per task.
+# puck_friction is a multiplier on the task's nominal object friction (Push 1.0, so absolute there; Slide 0.1).
+# In Slide it also scales the table friction (env.friction_on_table), so it is the actual contact friction.
+# ---------------------------------------------------------------------------------------------------------
+# FetchSlide: the puck is hit and slides to a goal out of reach (0.4 +- 0.3 m ahead). Scripted full-speed hit,
+# puck travel: friction x0.5 -> falls off the table (>= 1.25 m), x1 -> 0.84 m, x2 -> 0.52 m, x3 -> 0.29 m;
+# puck mass has no effect (mocap-driven gripper). Peng's [0.1, 5]x would make many episodes infeasible
+# (far goals unreachable above ~x2), so friction is randomized in [0.5, 2]x; every other factor as peng_all.
+slide_all: {base: peng_all, set: {puck_friction: {low: 0.5, high: 2.0, log: true}}}
+# Targets: real_A's robot miscalibration (link mass, damping, gain 0.7, latency, obs noise, table -1 cm)
+# + a Slide-specific puck. Not calibrated on a trained policy yet (run a sweep after the first runs).
+slide_real_A: {base: real_A, set: {puck_friction: 1.3}}                     # abs 0.13, inside the range
+slide_real_B: {base: real_A, set: {puck_friction: 0.6}}                     # slippery, inside
+slide_real_C: {base: real_A, set: {puck_friction: 1.8}}                     # sticky, inside
+slide_real_D: {base: real_A, set: {puck_friction: 0.3}}                     # "ice", OUTSIDE [0.5, 2]
+slide_real_E: {base: real_A, set: {puck_friction: 1.3, action_delay: 1}}    # + unmodelled 40 ms delay
+
+# FetchReach (negative control): no object, only robot-side factors exist. Same randomization as peng_all
+# minus the object/table factors (they would only feed noise to the omniscient critic).
+reach_all: {base: peng_all, set: {puck_mass: null, puck_friction: null, puck_damping: null, table_height: null}}
+reach_real_A: {base: real_A, set: {puck_mass: null, puck_friction: null, puck_damping: null, table_height: null}}
+reach_real_B: {base: reach_real_A, set: {controller_gain: 0.3}}   # soft controller, OUTSIDE [0.5, 2]
+reach_real_C: {base: reach_real_A, set: {action_delay: 1}}        # unmodelled 40 ms delay
+reach_real_D: {base: reach_real_A, set: {action_delay: 2}}        # unmodelled 80 ms delay
+reach_real_E: {base: reach_real_A, set: {obs_noise: 0.2}}         # 4x the training sensor noise

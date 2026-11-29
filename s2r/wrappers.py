@@ -1,4 +1,5 @@
-"""Gymnasium wrappers implementing dynamics randomization for FetchPush (MuJoCo bindings).
+"""Gymnasium wrappers implementing dynamics randomization for the MuJoCo Fetch tasks
+(FetchPush / FetchSlide / FetchReach; FetchPickAndPlace should work too, untested).
 
 ``SimToRealWrapper``  - samples ``mu`` from a domain at every reset and writes it into
                         the MuJoCo model; also handles per-step random action timestep,
@@ -19,18 +20,27 @@ from .domains import ARM_JOINTS, ARM_LINKS, PARAMS, sample_domain
 
 
 class SimToRealWrapper(gym.Wrapper):
-    """Dynamics randomization (Peng et al. 2018, Table I) on top of ``FetchPush-v4``.
+    """Dynamics randomization (Peng et al. 2018, Table I) on top of a gymnasium-robotics Fetch task.
+
+    ``puck_friction`` multiplies the task's nominal sliding friction of the object geom (1.0 in Push,
+    0.1 in Slide). MuJoCo combines two geoms' frictions with ``max``, so with the object alone a value
+    below the table's friction has no effect on the object-table contact. ``friction_on_table=True``
+    applies the same multiplier to the table geom(s), so that the contact friction really is
+    ``nominal * puck_friction`` (default for FetchSlide; off for FetchPush to keep its original
+    results, see CLAUDE.md "Tasks"). Object parameters are ignored when the task has no object (Reach).
 
     Parameters that are constant during an episode (masses, damping, friction, table height,
     controller gain, action delay, lambda) are drawn at ``reset``. The action timestep
     ``dt = dt0 + Exp(lambda)`` is redrawn at every ``step``, as is the observation noise.
     """
 
-    def __init__(self, env: gym.Env, domain: dict | None = None, seed: int | None = None):
+    def __init__(self, env: gym.Env, domain: dict | None = None, seed: int | None = None,
+                 friction_on_table: bool = False):
         super().__init__(env)
         u = env.unwrapped
         if not hasattr(u, "model") or not hasattr(u, "_mujoco_step"):
             raise TypeError("SimToRealWrapper needs a gymnasium-robotics MuJoCo Fetch env (e.g. FetchPush-v4)")
+        self.friction_on_table = bool(friction_on_table)
         self._u, self._m, self._d = u, u.model, u.data
         m = self._m
         name2id = lambda obj, n: mujoco.mj_name2id(m, obj, n)  # noqa: E731
@@ -40,14 +50,16 @@ class SimToRealWrapper(gym.Wrapper):
         self._obj_body = name2id(mujoco.mjtObj.mjOBJ_BODY, "object0")
         self._obj_geom = name2id(mujoco.mjtObj.mjOBJ_GEOM, "object0")
         obj_jnt = name2id(mujoco.mjtObj.mjOBJ_JOINT, "object0:joint")
-        # FetchReach has no object: puck parameters are then ignored (used for algorithm sanity checks).
+        # FetchReach has no object: puck parameters are then ignored.
         self._has_obj = self._obj_body >= 0
         if self._has_obj:
             self._obj_dofs = np.arange(m.jnt_dofadr[obj_jnt], m.jnt_dofadr[obj_jnt] + 6)
             self._obj_qpos_z = m.jnt_qposadr[obj_jnt] + 2
         self._table_body = name2id(mujoco.mjtObj.mjOBJ_BODY, "table0")
+        # Push names no table geom, Slide calls it "table0": select the table geoms by body.
+        self._table_geoms = np.flatnonzero(m.geom_bodyid == self._table_body)
         assert m.neq == 1, "expected exactly one equality constraint (the mocap weld)"
-        assert min(self._link_ids.min(), self._table_body) >= 0
+        assert min(self._link_ids.min(), self._table_body) >= 0 and len(self._table_geoms) > 0
         assert not self._has_obj or min(self._obj_geom, obj_jnt) >= 0
 
         # Nominal copies, restored before every new sample.
@@ -104,7 +116,9 @@ class SimToRealWrapper(gym.Wrapper):
         if self._has_obj:
             m.body_mass[self._obj_body] *= mu["puck_mass"]
             m.body_inertia[self._obj_body] *= mu["puck_mass"]
-            m.geom_friction[self._obj_geom, 0] = mu["puck_friction"]
+            m.geom_friction[self._obj_geom, 0] *= mu["puck_friction"]  # = absolute in Push (nominal 1)
+            if self.friction_on_table:
+                m.geom_friction[self._table_geoms, 0] *= mu["puck_friction"]
             m.dof_damping[self._obj_dofs] = mu["puck_damping"]
         m.body_pos[self._table_body, 2] += mu["table_height"]
         # Weld stiffness ~ 1/timeconst^2  =>  gain g scales timeconst by 1/sqrt(g).

@@ -4,7 +4,7 @@ A *domain* is a dict ``{param_name: spec}`` where ``spec`` is one of
 
 * a number            -> parameter fixed to that value (used for pseudo-"real" targets)
 * ``{low, high, log}`` -> sampled at every episode reset (``log: true`` = log-uniform)
-* ``null`` / missing  -> nominal FetchPush value (no randomization)
+* ``null`` / missing  -> nominal value of the task (no randomization)
 
 The empty domain ``{}`` is therefore the ideal / nominal simulator.
 
@@ -56,7 +56,9 @@ PARAMS: dict[str, dict[str, Any]] = {
     "puck_mass": dict(nominal=1.0, size=1, dtype=float,
                       doc="multiplier on the puck (object0) mass, nominal 2 kg"),
     "puck_friction": dict(nominal=1.0, size=1, dtype=float,
-                          doc="absolute sliding friction of the puck geom (Peng: [0.1, 5])"),
+                          doc="multiplier on the task's nominal sliding friction of the puck geom: 1.0 in "
+                              "FetchPush (so = absolute value there), 0.1 in FetchSlide (Peng: [0.1, 5]). "
+                              "See SimToRealWrapper (friction_on_table) for MuJoCo's max() combination"),
     "puck_damping": dict(nominal=0.01, size=1, dtype=float,
                          doc="absolute damping of the puck free joint, N s/m (Peng: [0.01, 0.2])"),
     "table_height": dict(nominal=0.0, size=1, dtype=float,

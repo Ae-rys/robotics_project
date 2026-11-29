@@ -4,6 +4,8 @@
     python scripts/plot.py curves runs/ff_norand runs/ff_rand runs/ff_hist_rand   # Peng Fig. 6
     python scripts/plot.py bars   results/table2.csv                               # Peng Fig. 7 + Table II
     python scripts/plot.py sweep  results/sweep_puck_friction.csv                  # robustness curve
+    python scripts/plot.py taskgain results/table2.csv results/tasks.csv --tasks reach push slide
+                                                                # rand - no-rand gain per task and target
 
 Figures go to figures/ (PNG). The bars command also prints a markdown table (mean ± std over seeds).
 """
@@ -11,6 +13,7 @@ Figures go to figures/ (PNG). The bars command also prints a markdown table (mea
 from __future__ import annotations
 
 import argparse
+import re
 import sys
 from pathlib import Path
 
@@ -132,6 +135,67 @@ def cmd_sweep(args):
     _save(fig, args.out or f"sweep_{param}.png")
 
 
+TASK_RUN = re.compile(r"^(?:(?P<task>[a-z]+)_)?(?P<model>ff_rand|lstm_rand|ff_norand)$")
+
+
+def cmd_taskgain(args):
+    """Randomization gain per task and target: mean success of <task>_ff_rand (and <task>_lstm_rand)
+    minus <task>_ff_norand, over seeds. Push runs have no prefix (ff_rand, ff_norand, lstm_rand)."""
+    df = pd.concat([pd.read_csv(ROOT / c if not Path(c).is_absolute() else c) for c in args.csv])
+    m = df["run"].str.extract(TASK_RUN)
+    df = df.assign(task=m["task"].fillna("push"), model=m["model"]).dropna(subset=["model"])
+    agg = df.groupby(["task", "model", "domain"])["success"].agg(["mean", "std", "count"])
+    tasks = args.tasks or list(dict.fromkeys(df["task"]))
+    series = [s for s in ("ff_rand", "lstm_rand") if s in set(df["model"])]
+    labels = {"ff_rand": "FF rand - FF no-rand", "lstm_rand": "LSTM rand - FF no-rand"}  # ASCII: Windows consoles
+    cmap = colors_for(series)
+    rows = []
+    for t in tasks:
+        doms = list(dict.fromkeys(df[df["task"] == t]["domain"]))
+        for d in doms:
+            if (t, "ff_norand", d) not in agg.index:
+                continue
+            base = agg.loc[(t, "ff_norand", d)]
+            for s in series:
+                if (t, s, d) in agg.index:
+                    r = agg.loc[(t, s, d)]
+                    # std of a difference of independent means over seeds (0 if a single seed)
+                    se = np.sqrt(np.nan_to_num(r["std"]) ** 2 / r["count"] + np.nan_to_num(base["std"]) ** 2 / base["count"])
+                    rows.append(dict(task=t, domain=d, series=s, gain=r["mean"] - base["mean"], se=se,
+                                     norand=base["mean"], rand=r["mean"]))
+    if not rows:
+        sys.exit("no (<task>_ff_norand, <task>_ff_rand|lstm_rand) pair found in the csv(s)")
+    g = pd.DataFrame(rows)
+    print("| task | target | FF no-rand | " + " | ".join(f"{labels[s]}" for s in series) + " |")
+    print("|---|---|---|" + "---|" * len(series))
+    for (t, d), sub in g.groupby(["task", "domain"], sort=False):
+        cells = [f"{sub[sub.series == s].gain.iloc[0]:+.2f} ± {sub[sub.series == s].se.iloc[0]:.2f}"
+                 if (sub.series == s).any() else "-" for s in series]
+        print(f"| {t} | {d} | {sub.norand.iloc[0]:.2f} | " + " | ".join(cells) + " |")
+
+    tasks = [t for t in tasks if (g.task == t).any()]
+    fig, axes = plt.subplots(1, len(tasks), figsize=(0.9 + 0.75 * g.groupby("task").domain.nunique().max() * len(tasks), 3.2),
+                             sharey=True, squeeze=False)
+    width = 0.8 / len(series)
+    for ax, t in zip(axes[0], tasks):
+        sub = g[g.task == t]
+        doms = list(dict.fromkeys(sub.domain))
+        xs = np.arange(len(doms))
+        for i, s in enumerate(series):
+            ss = sub[sub.series == s].set_index("domain").reindex(doms)
+            ax.bar(xs + (i - (len(series) - 1) / 2) * width, ss.gain, width * 0.92, yerr=ss.se.fillna(0),
+                   color=cmap[s], label=labels[s], error_kw=dict(ecolor=TEXT2, lw=1, capsize=2))
+        ax.axhline(0, color=TEXT2, lw=1)
+        ax.set_xticks(xs, [d.replace(f"{t}_real_", "real_") for d in doms], rotation=45, ha="right")
+        ax.set_title(t, color=TEXT)
+        ax.grid(axis="x", visible=False)
+    axes[0][0].set_ylabel("Δ success (rand - no-rand)")
+    axes[0][0].set_ylim(-1.05, 1.05)
+    axes[0][-1].legend(fontsize=8, loc="upper right")
+    fig.suptitle("Randomization gain per task and target (difference of means ± s.e. over seeds)", color=TEXT, y=1.04)
+    _save(fig, args.out or "taskgain.png")
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sp = p.add_subparsers(dest="cmd", required=True)
@@ -147,8 +211,12 @@ def main():
     s = sp.add_parser("sweep")
     s.add_argument("csv")
     s.add_argument("--out")
+    t = sp.add_parser("taskgain", help="randomization gain (rand - no-rand) per task and target")
+    t.add_argument("csv", nargs="+", help="evaluate.py csv(s), e.g. results/table2.csv results/tasks.csv")
+    t.add_argument("--tasks", nargs="*", help="panel order, e.g. reach push slide")
+    t.add_argument("--out")
     args = p.parse_args()
-    {"curves": cmd_curves, "bars": cmd_bars, "sweep": cmd_sweep}[args.cmd](args)
+    {"curves": cmd_curves, "bars": cmd_bars, "sweep": cmd_sweep, "taskgain": cmd_taskgain}[args.cmd](args)
 
 
 if __name__ == "__main__":

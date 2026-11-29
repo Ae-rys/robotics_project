@@ -16,10 +16,27 @@ gym.register_envs(gymnasium_robotics)
 
 DEFAULT_ENV_CFG = dict(id="FetchPush-v4", max_episode_steps=50, history=0, time_feature=True)
 
+# Per-task env defaults, applied between DEFAULT_ENV_CFG and the experiment's `env:` block.
+# friction_on_table: puck_friction also scales the table friction (see SimToRealWrapper). Off for Push so
+# that existing Push results stay valid; on for Slide, where friction is what the task is about.
+# Adding a task (e.g. FetchPickAndPlace-v4) = one entry here + its domains and configs.
+TASK_DEFAULTS: dict[str, dict] = {
+    "FetchPush-v4": dict(friction_on_table=False),
+    "FetchSlide-v4": dict(friction_on_table=True),
+    "FetchReach-v4": dict(friction_on_table=False),  # no object: puck parameters are ignored
+}
+
+
+def resolve_env_cfg(env_cfg: dict | None = None) -> dict:
+    task = (env_cfg or {}).get("id", DEFAULT_ENV_CFG["id"])
+    if task not in TASK_DEFAULTS:
+        raise ValueError(f"unsupported task {task!r}; known: {list(TASK_DEFAULTS)} (add it to TASK_DEFAULTS)")
+    return {**DEFAULT_ENV_CFG, **TASK_DEFAULTS[task], **(env_cfg or {})}
+
 
 def make_env(env_cfg: dict | None = None, domain: str | dict | None = None,
              seed: int | None = None, render_mode: str | None = None) -> gym.Env:
-    cfg = {**DEFAULT_ENV_CFG, **(env_cfg or {})}
+    cfg = resolve_env_cfg(env_cfg)
     dom = resolve_domain(domain) if isinstance(domain, str) else dict(domain or {})
     engine = dom.pop("engine", "mujoco")  # domains with `engine: drake` run in Drake (pseudo-"real" world)
     if engine == "drake":
@@ -30,7 +47,7 @@ def make_env(env_cfg: dict | None = None, domain: str | dict | None = None,
         env = wrap_drake(env, dom, seed)
     elif engine == "mujoco":
         env = gym.make(cfg["id"], max_episode_steps=int(cfg["max_episode_steps"]), render_mode=render_mode)
-        env = SimToRealWrapper(env, dom, seed=seed)
+        env = SimToRealWrapper(env, dom, seed=seed, friction_on_table=bool(cfg["friction_on_table"]))
     else:
         raise ValueError(f"unknown engine {engine!r}")
     if cfg.get("history", 0):
