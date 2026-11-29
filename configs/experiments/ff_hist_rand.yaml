@@ -1,6 +1,8 @@
-# Peng Table II "FF + Hist": MLP fed with the 8 previous observations and actions.
-inherit: base.yaml
+# Peng Table II "FF + Hist": memoryless policy fed with the 8 previous observations and actions.
+# Same RDPG algorithm as lstm_rand, recurrent: false.
+inherit: lstm_rand.yaml
 name: ff_hist_rand
 env: {history: 8}
+algo: {recurrent: false}
 stages:
   - {domain: peng_all, timesteps: 1e6}

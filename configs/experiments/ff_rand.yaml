@@ -1,5 +1,7 @@
-# Peng Table II "FF": memoryless MLP trained with all dynamics randomized (Josifovski "randomized").
-inherit: base.yaml
+# Peng Table II "FF": memoryless policy trained with all dynamics randomized (Josifovski "randomized").
+# Same RDPG algorithm and hyper-parameters as lstm_rand, recurrent: false, so FF vs LSTM isolates memory.
+inherit: lstm_rand.yaml
 name: ff_rand
+algo: {recurrent: false}
 stages:
   - {domain: peng_all, timesteps: 1e6}

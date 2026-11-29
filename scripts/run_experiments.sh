@@ -8,6 +8,7 @@
 #   scripts/run_experiments.sh strategies          # Josifovski strategies
 #   PROFILE=gpu N_PARALLEL=2 SEEDS="0 1" scripts/run_experiments.sh table2   # Kaggle GPU
 #   SEEDS="0 1" N_PARALLEL=3 EXTRA="stages.0.timesteps=5e5" scripts/run_experiments.sh table2
+#   SKIP="lstm_rand:0" scripts/run_experiments.sh table2    # skip config:seed pairs (e.g. already running)
 set -euo pipefail
 cd "$(dirname "$0")/.."
 PY=${PY:-.venv/bin/python}
@@ -15,11 +16,12 @@ SEEDS=${SEEDS:-"0 1 2 3"}
 N_PARALLEL=${N_PARALLEL:-4}
 export EXTRA=${EXTRA:-}
 export PROFILE=${PROFILE:-}        # e.g. PROFILE=gpu
-export GPUS=${GPUS:-}              # e.g. GPUS="0 1" on Kaggle T4 x2: jobs are spread round-robin
+export GPUS=${GPUS:-}
+SKIP=${SKIP:-}              # e.g. GPUS="0 1" on Kaggle T4 x2: jobs are spread round-robin
 
 case "${1:-}" in
   table2)     CONFIGS="lstm_rand ff_norand ff_rand ff_hist_rand" ;;
-  lstm)       CONFIGS="lstm_rand rdpg_ff_rand lstm_no_omniscient lstm_norand lstm_rand_plain" ;;
+  lstm)       CONFIGS="lstm_rand lstm_no_omniscient lstm_norand lstm_rand_plain" ;;
   ablation)   CONFIGS="ablation_fixed_timestep ablation_no_obs_noise ablation_fixed_link_mass ablation_fixed_friction" ;;
   strategies) CONFIGS="ideal2rand curriculum finetune" ;;
   *) CONFIGS="$*" ;;
@@ -30,6 +32,7 @@ read -r -a gpu_list <<< "$GPUS"
 jobs=(); i=0
 # Seed-major order: seed 0 of every config first, so a partial batch is already a complete comparison.
 for s in $SEEDS; do for c in $CONFIGS; do
+  [[ " $SKIP " == *" $c:$s "* ]] && continue
   g=""; [ ${#gpu_list[@]} -gt 0 ] && g=${gpu_list[$((i % ${#gpu_list[@]}))]}
   jobs+=("$c $s${g:+ $g}"); i=$((i + 1))   # no trailing blank: xargs -L treats it as a line continuation
 done; done

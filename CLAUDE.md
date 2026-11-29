@@ -70,13 +70,13 @@ Override anything from the CLI: `--set stages.0.timesteps=3e5 algo.batch_size=25
 | sparse reward, goal on table, success = within threshold **at the final step** | native sparse reward; threshold 0.05 m (Peng 0.07 m); success = `is_success` at last step |
 | 100 steps/episode | 50 (FetchPush default; `env.max_episode_steps`) |
 | 7-D **joint-space** relative position targets | 4-D **Cartesian** end-effector deltas via mocap weld (gripper blocked) |
-| HER k=0.8 + RDPG, omniscient critic | LSTM agent: `s2r/rdpg.py` (RDPG + TD3 tricks, HER `future` k=0.8, critic gets mu). FF baselines: TQC + HER (SB3) |
+| HER k=0.8 + RDPG, omniscient critic | LSTM agent: `s2r/rdpg.py` (RDPG + TD3 tricks, HER `future` k=0.8, critic gets mu). FF baselines: the **same RDPG** with `recurrent: false` (switched from TQC on 2026-11-29; TQC never learned on the CPU budget) |
 | Table I ranges | `configs/domains.yaml: peng_all` (see below) |
 | obs noise N(0, 0.05 · running std) per feature | same (`obs_noise`), applied to `observation` only; goals stay clean |
 | dt = 0.04 + Exp(λ), λ ~ U[125,1000] per episode, dt redrawn each step | same, via a variable number of MuJoCo substeps (stochastic rounding) |
 | Architectures: LSTM / FF / FF+Hist(8) / FF no Rand | `lstm_rand` / `ff_rand` / `ff_hist_rand` / `ff_norand` |
 | Table III ablations (LSTM policies) | `ablation_*` configs (inherit `lstm_rand`) |
-| (not in Peng) controls | `rdpg_ff_rand` (same RDPG, no LSTM: isolates memory), `lstm_no_omniscient`, `lstm_norand`, `lstm_rand_plain` (no stabilizers) |
+| (not in Peng) controls | `lstm_no_omniscient`, `lstm_norand`, `lstm_rand_plain` (no stabilizers) |
 | Real robot | pseudo-real fixed domains `real_A`, `real_B` (slippery, the "chips bag" test), `real_C` (+ unmodelled 1-step delay); harder `real_D` (friction 3, inside the randomized range) and `real_E` (unmodelled 2-step delay) |
 | Real robot, other physics | `drake_nominal`, `drake_A`..`drake_E`: same scene and targets simulated by **Drake** (`engine: drake`) |
 
@@ -172,6 +172,11 @@ Deviations forced by FetchPush, to document in the report:
   FetchPush on the nominal domain, so this is an update-budget/hyper-parameter question, not an env bug.
   Prefer the GPU profile (1 update per transition). Check `runs/*/eval.csv`: nominal success should rise
   toward ≥ 0.9.
+- Table II, first attempt (2026-11-28/29): `ff_*` with TQC were still at chance at ~480k steps; stopped and moved to
+  `runs/_tqc_aborted/`. All four Table II configs now use RDPG (`ff_*` = `lstm_rand` + `recurrent: false`), so
+  LSTM vs FF compares memory only, as in Peng. `lstm_rand` seed 0 kept running (relaunch used `SKIP="lstm_rand:0"`).
+- The laptop suspends on lid close and training then stops (wall clock keeps running in eval.csv). For long
+  batches: `systemd-inhibit --what=sleep:idle:handle-lid-switch ... tail --pid=<launcher pid> -f /dev/null`.
 - All 150k-step pilots (TQC, TQC with ent_coef=0.05, RDPG-FF) stayed at chance (0.08): too short, not a bug.
   `runs/rdpgff_norand_1M` (RDPG, recurrent=false, updates_per_collect=40, nominal, 228 steps/s, 73 min):
   chance until ~300k, takeoff at 450–500k, nominal 1.00 from 700k. **Budget: ≥ 1M steps per run.**
@@ -191,6 +196,8 @@ Training is dominated by gradient updates, so a GPU helps a lot. The simulation 
 - `scripts/pack_for_kaggle.sh` creates `dist/s2r_code.zip`. Upload it as a Kaggle Dataset and run
   `kaggle/s2r_kaggle.ipynb`: install, smoke test, fps benchmark, `run_experiments.sh` with
   `GPUS="0 1" N_PARALLEL=2`, evaluate, plots, and `s2r_results.zip` to download.
+- Kaggle use: Table III ablations with `PROFILE=''` (same hyper-parameters as the local lstm_rand, which they are
+  compared with). No checkpoint/resume: a run must finish within one 12 h session (benchmark cell first).
 - Kaggle limits: 4 CPU cores, 12 h per session, ~30 GPU-h per week. Use "Save & Run All" for long runs.
   On Kaggle, do **not** reinstall torch.
 - Results from Kaggle (`runs/`, `results/`) unzip directly into the local project; evaluation and
@@ -203,7 +210,7 @@ Training is dominated by gradient updates, so a GPU helps a lot. The simulation 
    `peng_all` ("sim") and `real_A/B/C` ("real").
 3. Table III ablations; Josifovski strategies (`ideal2rand`, `curriculum`, `finetune`).
 4. Robustness sweeps (`sweep.py`) over puck_friction, controller_gain, action_delay, puck_mass.
-5. LSTM controls: `rdpg_ff_rand` (memory effect), `lstm_no_omniscient`, `lstm_norand`, `lstm_rand_plain`
+5. LSTM controls: `lstm_no_omniscient`, `lstm_norand`, `lstm_rand_plain`
    (plain RDPG vs. with stabilizers, 1-2 seeds).
 6. Optional, closer to Peng: joint-space position control instead of mocap.
 7. Evaluate all Table II runs on `drake_*` as a second, physics-different "real world".

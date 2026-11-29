@@ -15,7 +15,8 @@ seeds, identical evaluation episodes for every model.
   height, controller gain, random action timestep, observation noise. There is also an action delay, used only
   as an *unmodelled* effect in the targets. See `s2r/wrappers.py` and `s2r/domains.py`.
 - **Agents**:
-  - feedforward TQC + HER (Stable-Baselines3);
+  - feedforward baselines trained with the same RDPG + HER (memoryless policy and critic), as in Peng;
+    TQC + HER (Stable-Baselines3) is still available (`base.yaml`, `smoke.yaml`);
   - a recurrent **LSTM agent**, RDPG + HER with an omniscient critic, as in Peng Fig. 4 (`s2r/rdpg.py`);
   - FF + history baseline.
 - **Experiments**: Peng Table II (LSTM / FF / FF+Hist / FF no-rand), Table III ablations, Josifovski training

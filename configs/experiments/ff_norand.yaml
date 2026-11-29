@@ -1,5 +1,7 @@
 # Peng Table II "FF no Rand" = Josifovski "ideal simulation".
-inherit: base.yaml
+# Same RDPG algorithm as lstm_rand (omniscient critic, HER), with a memoryless policy and critic, as in Peng.
+inherit: lstm_rand.yaml
 name: ff_norand
+algo: {recurrent: false}
 stages:
   - {domain: nominal, timesteps: 1e6}

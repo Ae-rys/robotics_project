@@ -1,6 +1,0 @@
-# Control experiment: the same RDPG algorithm and hyper-parameters, but with no LSTM (memoryless
-# policy and critic). Comparing it with lstm_rand isolates the effect of memory, independently of
-# the TQC vs RDPG difference.
-inherit: lstm_rand.yaml
-name: rdpg_ff_rand
-algo: {recurrent: false}
