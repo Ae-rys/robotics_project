@@ -143,6 +143,15 @@ Same pipeline, same RDPG hyper-parameters, only `env.id`, the budget and the dom
   sweep `action_delay` / `controller_gain` on a trained `reach_ff_norand` and add harder targets.
 - Smoke tests (4000 steps, all 6 task configs + `smoke_lstm`) pass end to end, including final eval and
   `evaluate.py --domains auto`.
+- **First Kaggle results (2026-11-29, `kaggle/run_kernel.py`, 200 eval episodes)**, `results/tasks_{reach,slide}.csv`,
+  `figures/{curves_reach,curves_slide,taskgain}.png`:
+  - Reach, 3 configs x 4 seeds, 2e5 steps (CPU kernel, ~8.7 h for the 12 runs): **1.00 everywhere**. Gain = 0 by ceiling.
+  - Slide, FF, seed 0 only, 2e6 steps (T4, ~2.5 h per run). `ff_norand`: nominal 0.71 but 0.01-0.09 on every target,
+    even friction x1.3 (`slide_real_A` 0.07). `ff_rand`: nominal 0.12, `slide_real_A` 0.19, `slide_real_C` 0.27 (x1.8),
+    and still rising at 2e6 (not converged: give it 4e6+). Slide is extremely friction-sensitive; the randomized
+    policy trades nominal performance for robustness. Neither solves `slide_real_B` (x0.6) or `real_D` (x0.3).
+  - GIFs (local, `check_env.py video ... --cam-distance 1.6` for Slide): `figures/videos/{reach_ff_norand,
+    slide_ff_norand,slide_ff_rand}.gif` (gitignored).
 
 ## Drake "real world" (s2r/drake_fetch.py)
 
