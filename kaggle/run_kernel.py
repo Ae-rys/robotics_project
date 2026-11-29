@@ -39,7 +39,7 @@ os.chdir(WORK)
 JOB = {}  # filled in by the launcher (copy of this file per kernel); else read kaggle/kernel_job.json
 job = JOB or json.load(open("kaggle/kernel_job.json"))
 print("job:", job, flush=True)
-sh("chmod +x scripts/*.sh; nproc; nvidia-smi --query-gpu=name,memory.total --format=csv || true")
+sh("find . -name '*.sh' -o -name '*.py' -o -name '*.yaml' | xargs sed -i 's/\r$//'; chmod +x scripts/*.sh; nproc; nvidia-smi --query-gpu=name,memory.total --format=csv || true")
 
 # ---- dependencies (keep Kaggle's torch)
 sh('pip install -q "gymnasium>=1.0" gymnasium-robotics==1.4.2 mujoco==3.3.7 "stable-baselines3>=2.4" '
