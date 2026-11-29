@@ -1,0 +1,5 @@
+# Tricks ablation (leave-one-out): lstm_rand without uniformly random exploration actions (Gaussian noise 0.2 kept).
+inherit: lstm_rand.yaml
+name: lstm_rand_no_randeps
+algo:
+  random_eps: 0

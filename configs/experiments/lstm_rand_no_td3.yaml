@@ -1,0 +1,7 @@
+# Tricks ablation (leave-one-out): lstm_rand without the TD3 tricks (single critic, no target smoothing, no policy delay).
+inherit: lstm_rand.yaml
+name: lstm_rand_no_td3
+algo:
+  twin_critic: false
+  target_noise: 0
+  policy_delay: 1
