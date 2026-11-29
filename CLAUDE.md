@@ -137,6 +137,12 @@ Same pipeline, same RDPG hyper-parameters, only `env.id`, the budget and the dom
 - Budgets: HER solves Reach in ~1-2e4 steps (`sanity_reach_rdpg`), 2e5 is a 10x margin. Slide is the hardest of
   Push/Slide/PickAndPlace in the HER paper; Push here takes off at ~0.5M and saturates at ~0.7M, hence ≥ 2e6.
 - `RDPG.reward_fn` is checked against the env's own `compute_reward` at the start of every RDPG run.
+- Check (2026-11-29, Windows laptop, CPU): `reach_ff_norand` reaches nominal **1.00 after 10k steps**, and also 1.00
+  on **every** `reach_real_*` (20 ep), including the 80 ms delay and gain 0.3. So the Reach gain is ~0 by ceiling:
+  no gap to close. It still serves as the control (randomization must not *hurt*). For a non-trivial Reach gap,
+  sweep `action_delay` / `controller_gain` on a trained `reach_ff_norand` and add harder targets.
+- Smoke tests (4000 steps, all 6 task configs + `smoke_lstm`) pass end to end, including final eval and
+  `evaluate.py --domains auto`.
 
 ## Drake "real world" (s2r/drake_fetch.py)
 
