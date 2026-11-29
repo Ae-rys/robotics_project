@@ -46,6 +46,7 @@ scripts/run_experiments.sh    batch launcher (table2 | lstm | ablation | strateg
 scripts/pack_for_kaggle.sh    zip the code for a Kaggle Dataset
 configs/profiles/{cpu,gpu}.yaml  hardware profiles merged with --profile
 kaggle/s2r_kaggle.ipynb       Kaggle GPU runner notebook
+kaggle/s2r_kaggle_long.ipynb  Kaggle: lstm_rand for 5M steps (2 seeds, runs/lstm_rand_5M), 11 h watchdog
 ```
 
 ## Typical workflow
