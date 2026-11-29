@@ -18,6 +18,14 @@ policy smoothing, delayed actor), the HER-paper target clipping to [-1/(1-gamma)
 L2 penalty and input normalization, all on by default. Turn them all off (configs/experiments/
 lstm_rand_plain.yaml) for Peng's plain RDPG. ``recurrent: false`` gives a memoryless agent with the same algorithm, for a fair LSTM vs
 FF comparison.
+
+Optional extras (branch ``optim``, all off by default; off = bit-identical to the original code):
+* ``aux_mu_coef > 0``: auxiliary system-identification loss. A head on the actor's LSTM output predicts the
+  normalized dynamics vector mu at every step, L_aux = mean_t ||f(z_t) - norm(mu)||^2, added to the actor
+  loss with weight aux_mu_coef. Recurrent agents only.
+* ``layer_norm`` / ``actor_layer_norm``: LayerNorm after every hidden Linear of the critic / actor
+  (feedforward branch and head), for stable critics at high update-to-data ratios.
+* Automatic Domain Randomization (``adr:`` block of the experiment config): see s2r/adr.py.
 """
 
 from __future__ import annotations
@@ -58,6 +66,11 @@ DEFAULTS = dict(
     grad_clip=10.0,            # global grad-norm clipping (LSTM safety). null to disable
     normalize=True,            # running mean/std normalization of obs, goals and mu (HER baselines)
     obs_clip=5.0,              # normalized inputs are clipped to [-5, 5] (unused if normalize=False)
+    # ---- optional extras (off by default)
+    aux_mu_coef=0.0,           # >0: auxiliary loss, actor LSTM output predicts the normalized mu (recurrent only)
+    aux_mu_hidden=[],          # hidden layers of the mu-prediction head ([] = linear head)
+    layer_norm=False,          # LayerNorm after each hidden Linear of the critics (ff branch + head)
+    actor_layer_norm=False,    # same for the actor
 )
 
 
@@ -88,6 +101,10 @@ class RunningNorm:
     def __call__(self, x: torch.Tensor) -> torch.Tensor:
         if not self.enabled:  # statistics are still tracked (harmless), but inputs pass through raw
             return x
+        return self.standardize(x)
+
+    def standardize(self, x: torch.Tensor) -> torch.Tensor:
+        """Normalized and clipped, even when ``enabled`` is False (e.g. regression targets)."""
         return torch.clamp((x - self.mean) / self.std, -self.clip, self.clip)
 
     def state_dict(self) -> dict:
@@ -102,13 +119,17 @@ class RunningNorm:
 # --------------------------------------------------------------------------- #
 # Networks
 # --------------------------------------------------------------------------- #
-def mlp(inp: int, hidden: list[int], out: int) -> nn.Sequential:
+def mlp(inp: int, hidden: list[int], out: int, layer_norm: bool = False) -> nn.Sequential:
     layers, d = [], inp
     for h in hidden:
-        layers += [nn.Linear(d, h), nn.ReLU()]
+        layers += [nn.Linear(d, h), *([nn.LayerNorm(h)] if layer_norm else []), nn.ReLU()]
         d = h
     layers.append(nn.Linear(d, out))
     return nn.Sequential(*layers)
+
+
+def ff_branch(inp: int, out: int, layer_norm: bool = False) -> nn.Sequential:
+    return nn.Sequential(nn.Linear(inp, out), *([nn.LayerNorm(out)] if layer_norm else []), nn.ReLU())
 
 
 class RecurrentBranch(nn.Module):
@@ -130,11 +151,14 @@ class RecurrentBranch(nn.Module):
 
 
 class Actor(nn.Module):
-    def __init__(self, s_dim, g_dim, a_dim, emb, hid, ff, head, recurrent):
+    def __init__(self, s_dim, g_dim, a_dim, emb, hid, ff, head, recurrent, layer_norm=False,
+                 aux_mu_dim=0, aux_hidden=()):
         super().__init__()
         self.rec = RecurrentBranch(s_dim + a_dim, emb, hid, recurrent)
-        self.ff = nn.Sequential(nn.Linear(s_dim + g_dim, ff), nn.ReLU())
-        self.head = mlp(self.rec.out_dim + ff, head, a_dim)
+        self.ff = ff_branch(s_dim + g_dim, ff, layer_norm)
+        self.head = mlp(self.rec.out_dim + ff, head, a_dim, layer_norm)
+        if aux_mu_dim:  # system identification head: z_t -> predicted normalized mu (created last: same init otherwise)
+            self.aux = mlp(self.rec.out_dim, list(aux_hidden), aux_mu_dim)
 
     def act(self, rec, s, g):
         return torch.tanh(self.head(torch.cat([rec, self.ff(torch.cat([s, g], -1))], -1)))
@@ -145,11 +169,11 @@ class Actor(nn.Module):
 
 
 class Critic(nn.Module):
-    def __init__(self, s_dim, g_dim, a_dim, mu_dim, emb, hid, ff, head, recurrent):
+    def __init__(self, s_dim, g_dim, a_dim, mu_dim, emb, hid, ff, head, recurrent, layer_norm=False):
         super().__init__()
         self.rec = RecurrentBranch(s_dim + a_dim, emb, hid, recurrent)
-        self.ff = nn.Sequential(nn.Linear(s_dim + g_dim + a_dim + mu_dim, ff), nn.ReLU())
-        self.head = mlp(self.rec.out_dim + ff, head, 1)
+        self.ff = ff_branch(s_dim + g_dim + a_dim + mu_dim, ff, layer_norm)
+        self.head = mlp(self.rec.out_dim + ff, head, 1, layer_norm)
 
     def q(self, rec, s, g, a, mu):
         mu = mu.unsqueeze(1).expand(-1, s.shape[1], -1)  # (B, mu) -> (B, T, mu): constant per episode
@@ -210,9 +234,15 @@ class RDPG:
         mu_in = mu_dim if c["omniscient_critic"] else 0
         net = dict(emb=int(c["emb"]), hid=int(c["hid"]), ff=int(c["ff"]), head=list(c["head"]),
                    recurrent=bool(c["recurrent"]))
-        self.actor = Actor(o_dim, g_dim, a_dim, **net).to(self.device)
+        self.aux_coef = float(c["aux_mu_coef"] or 0.0)
+        if self.aux_coef > 0 and not net["recurrent"]:
+            raise ValueError("aux_mu_coef > 0 needs recurrent: true (the mu head reads the LSTM memory z_t)")
+        self.actor = Actor(o_dim, g_dim, a_dim, **net, layer_norm=bool(c["actor_layer_norm"]),
+                           aux_mu_dim=mu_dim if self.aux_coef > 0 else 0,
+                           aux_hidden=[int(h) for h in (c["aux_mu_hidden"] or [])]).to(self.device)
         n_q = 2 if c["twin_critic"] else 1
-        self.critics = nn.ModuleList([Critic(o_dim, g_dim, a_dim, mu_in, **net) for _ in range(n_q)]).to(self.device)
+        self.critics = nn.ModuleList([Critic(o_dim, g_dim, a_dim, mu_in, **net, layer_norm=bool(c["layer_norm"]))
+                                      for _ in range(n_q)]).to(self.device)
         self.actor_t = copy.deepcopy(self.actor).requires_grad_(False)
         self.critics_t = copy.deepcopy(self.critics).requires_grad_(False)
         self.actor_opt = torch.optim.Adam(self.actor.parameters(), lr=float(c["learning_rate"]))
@@ -274,7 +304,8 @@ class RDPG:
         g = self.g_norm(self._t(batch["g"]))                    # (B, T, g)
         a = self._t(batch["a"])                                 # (B, T, a)
         r = self._t(batch["r"])                                 # (B, T)
-        mu = self.mu_norm(self._t(batch["mu"]))                 # (B, mu)
+        mu_raw = self._t(batch["mu"])
+        mu = self.mu_norm(mu_raw)                               # (B, mu)
         if not c["omniscient_critic"]:
             mu = mu[:, :0]
         a_prev = torch.cat([torch.zeros_like(a[:, :1]), a], 1)  # (B, T+1, a): a_{t-1}, zero at t=0
@@ -310,8 +341,14 @@ class RDPG:
             pi = self.actor.act(rec_a, s[:, :T], g)
             q_pi = self.critics[0].q(recs[0].detach(), s[:, :T], g, pi, mu)
             actor_loss = -q_pi.mean() + c["action_l2"] * (pi ** 2).mean()
+            loss = actor_loss
+            if self.aux_coef > 0:  # system identification: z_t must encode the dynamics mu
+                target = self.mu_norm.standardize(mu_raw).unsqueeze(1).expand(-1, T, -1)
+                aux_loss = F.mse_loss(self.actor.aux(rec_a), target)
+                loss = actor_loss + self.aux_coef * aux_loss
+                info["aux_mu_loss"] = aux_loss.item()
             self.actor_opt.zero_grad(set_to_none=True)
-            actor_loss.backward()
+            loss.backward()
             self._clip_grads(self.actor.parameters())
             self.actor_opt.step()
             with torch.no_grad():
@@ -375,6 +412,7 @@ def collect_episodes(agent: RDPG, env, obs: dict, T: int, explore: bool = True):
 
 
 def train_rdpg(cfg: dict, run_dir: Path, device: str = "auto", init_from: str | None = None) -> RDPG:
+    from .domains import resolve_domain
     from .envs import make_env, make_vec_env, set_domain
     from .evaluation import DomainEvaluator
 
@@ -409,10 +447,15 @@ def train_rdpg(cfg: dict, run_dir: Path, device: str = "auto", init_from: str | 
     evaluator = DomainEvaluator(cfg["env"], ev["domains"], int(ev["n_episodes"]), run_dir / "eval.csv",
                                 seed=int(ev.get("seed", 12345)))
     eval_freq = int(as_number(ev["freq"]))
+    loss_keys = ["critic_loss", "actor_loss", "q_mean"] + (["aux_mu_loss"] if agent.aux_coef > 0 else [])
     prog_f = open(run_dir / "progress.csv", "w", newline="")
     prog = csv.DictWriter(prog_f, fieldnames=["timesteps", "episodes", "updates", "fps", "rollout_success",
-                                              "critic_loss", "actor_loss", "q_mean", "stage"])
+                                              *loss_keys, "stage"])
     prog.writeheader()
+    # Automatic Domain Randomization (s2r/adr.py): optional, the stage domain gives the bounds.
+    adr_cfg = dict(cfg.get("adr") or {})
+    use_adr = bool(adr_cfg.pop("enabled", False))
+    adr_f = adr_w = None
 
     total, n_eps, t0 = 0, 0, time.time()
     for i, st in enumerate(stages):
@@ -421,16 +464,41 @@ def train_rdpg(cfg: dict, run_dir: Path, device: str = "auto", init_from: str | 
         print(f"== stage {i}: domain={st['domain']}  timesteps={steps}")
         set_domain(env, st["domain"])
         obs = env.reset()  # so that the new domain applies from the first episode
+        if use_adr:
+            from .adr import ADR
+
+            bounds = resolve_domain(st["domain"]) if isinstance(st["domain"], str) else dict(st["domain"])
+            adr = ADR(bounds, seed=seed + 7919 * (i + 1), **adr_cfg)
+            print(f"[adr] boundaries: {adr.boundaries}")
+            if adr_w is None:
+                adr_f = open(run_dir / "adr.csv", "w", newline="")
+                adr_w = csv.DictWriter(adr_f, fieldnames=["timesteps", "episodes", "stage", "event", "width",
+                                                          *adr.columns()], extrasaction="ignore")
+                adr_w.writeheader()
+            adr_w.writerow(dict(timesteps=total, episodes=n_eps, stage=stage, event="start", **adr.snapshot()))
         evaluator.evaluate(agent, total, stage)
         next_eval, stage_end = total + eval_freq, total + steps
         recent, logs = [], []
         while total < stage_end:
+            if use_adr:
+                # One domain per env (boundary or not). set_domain applies at the next reset, and the vec env
+                # already auto-reset at the end of the previous episode, so reset again explicitly.
+                assignment = adr.assign(env.num_envs)
+                for j, (dom, _) in enumerate(assignment):
+                    env.env_method("set_domain", dom, indices=[j])
+                obs = env.reset()
             (o, ag, g, a, mus, succ), obs = collect_episodes(agent, env, obs, T, explore=True)
             buf.add(o, ag, g, a, mus)
             agent.update_normalizers(o, ag, g, mus)
             total += len(o) * T
             n_eps += len(o)
             recent = (recent + list(succ))[-100:]
+            if use_adr:
+                events = [e for (_, b), sc in zip(assignment, succ) if (e := adr.update(b, sc))]
+                if events:
+                    adr_w.writerow(dict(timesteps=total, episodes=n_eps, stage=stage, event="; ".join(events),
+                                        **adr.snapshot()))
+                    adr_f.flush()
             if total >= int(c["learning_starts"]):
                 for _ in range(int(c["updates_per_collect"])):
                     logs.append(agent.update(buf.sample(int(c["batch_episodes"]), her_k, agent.reward_fn)))
@@ -438,7 +506,7 @@ def train_rdpg(cfg: dict, run_dir: Path, device: str = "auto", init_from: str | 
                 row = dict(timesteps=total, episodes=n_eps, updates=agent.n_updates,
                            fps=round(total / (time.time() - t0)), rollout_success=round(np.mean(recent), 3),
                            stage=stage)
-                for k in ("critic_loss", "actor_loss", "q_mean"):
+                for k in loss_keys:
                     vals = [d[k] for d in logs if k in d]
                     row[k] = round(float(np.mean(vals)), 4) if vals else ""
                 prog.writerow(row)
@@ -454,5 +522,8 @@ def train_rdpg(cfg: dict, run_dir: Path, device: str = "auto", init_from: str | 
     print(f"Training done in {(time.time() - t0) / 60:.1f} min ({total / (time.time() - t0):.0f} steps/s)")
     evaluator.close()
     prog_f.close()
+    if adr_f is not None:
+        adr_w.writerow(dict(timesteps=total, episodes=n_eps, stage=stage, event="end", **adr.snapshot()))
+        adr_f.close()
     env.close()
     return agent
