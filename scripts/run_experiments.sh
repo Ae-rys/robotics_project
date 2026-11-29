@@ -6,6 +6,7 @@
 #   scripts/run_experiments.sh lstm                # LSTM controls (memory / omniscient critic / no rand)
 #   scripts/run_experiments.sh ablation            # Peng Table III (LSTM policies)
 #   scripts/run_experiments.sh strategies          # Josifovski strategies
+#   scripts/run_experiments.sh optim               # branch optim: ADR, aux mu loss, LayerNorm (+2x UTD), vs lstm_rand
 #   PROFILE=gpu N_PARALLEL=2 SEEDS="0 1" scripts/run_experiments.sh table2   # Kaggle GPU
 #   SEEDS="0 1" N_PARALLEL=3 EXTRA="stages.0.timesteps=5e5" scripts/run_experiments.sh table2
 #   SKIP="lstm_rand:0" scripts/run_experiments.sh table2    # skip config:seed pairs (e.g. already running)
@@ -24,9 +25,10 @@ case "${1:-}" in
   lstm)       CONFIGS="lstm_rand lstm_no_omniscient lstm_norand lstm_rand_plain" ;;
   ablation)   CONFIGS="ablation_fixed_timestep ablation_no_obs_noise ablation_fixed_link_mass ablation_fixed_friction" ;;
   strategies) CONFIGS="ideal2rand curriculum finetune" ;;
+  optim)      CONFIGS="lstm_adr lstm_rand_auxmu lstm_rand_ln lstm_rand_ln_utd" ;;
   *) CONFIGS="$*" ;;
 esac
-[ -z "$CONFIGS" ] && { echo "usage: $0 table2|lstm|ablation|strategies|<config names...>"; exit 1; }
+[ -z "$CONFIGS" ] && { echo "usage: $0 table2|lstm|ablation|strategies|optim|<config names...>"; exit 1; }
 
 read -r -a gpu_list <<< "$GPUS"
 jobs=(); i=0

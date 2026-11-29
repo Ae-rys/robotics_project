@@ -1,0 +1,7 @@
+# lstm_rand_ln with a 2x higher update-to-data ratio (80 updates per 4 collected episodes instead of 40).
+# LayerNorm critics are what keeps high-UTD training stable in RLPD / DroQ / CrossQ. Same env-step budget,
+# ~2x the gradient compute.
+inherit: lstm_rand_ln.yaml
+name: lstm_rand_ln_utd
+algo:
+  updates_per_collect: 80

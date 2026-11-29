@@ -1,0 +1,8 @@
+# lstm_rand + auxiliary system-identification loss: a linear head on the actor's LSTM output predicts the
+# normalized dynamics vector mu (MSE, weight aux_mu_coef), trained with the actor. Forces the memory z_t to
+# encode the dynamics. Compare with lstm_rand.
+inherit: lstm_rand.yaml
+name: lstm_rand_auxmu
+algo:
+  aux_mu_coef: 0.1
+  aux_mu_hidden: []          # [] = linear head

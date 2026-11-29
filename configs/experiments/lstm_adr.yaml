@@ -1,0 +1,14 @@
+# Automatic Domain Randomization (OpenAI et al. 2019) instead of fixed peng_all ranges (s2r/adr.py).
+# Ranges start at the nominal values and widen/narrow per parameter from boundary-episode success, never
+# beyond peng_all (the stage domain gives the bounds). Logs the ranges to runs/lstm_adr/seed<k>/adr.csv.
+# Compare with lstm_rand (same budget and hyper-parameters).
+inherit: lstm_rand.yaml
+name: lstm_adr
+adr:
+  enabled: true
+  p_boundary: 0.5            # fraction of episodes that test one boundary (OpenAI: 0.5)
+  buffer_size: 20            # boundary episodes per decision
+  t_low: 0.3                 # success <= t_low  -> narrow that side by one step
+  t_high: 0.7                # success >= t_high -> widen that side by one step
+  step_frac: 0.1             # step = 10% of the peng_all width (log width for log-uniform params)
+  init_frac: 0.0             # initial interval = nominal point

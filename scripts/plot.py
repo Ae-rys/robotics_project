@@ -4,6 +4,7 @@
     python scripts/plot.py curves runs/ff_norand runs/ff_rand runs/ff_hist_rand   # Peng Fig. 6
     python scripts/plot.py bars   results/table2.csv                               # Peng Fig. 7 + Table II
     python scripts/plot.py sweep  results/sweep_puck_friction.csv                  # robustness curve
+    python scripts/plot.py adr    runs/lstm_adr                                    # ADR ranges vs steps
 
 Figures go to figures/ (PNG). The bars command also prints a markdown table (mean ± std over seeds).
 """
@@ -132,6 +133,50 @@ def cmd_sweep(args):
     _save(fig, args.out or f"sweep_{param}.png")
 
 
+def cmd_adr(args):
+    """ADR intervals (adr.csv) vs env steps, one panel per parameter, one line pair per seed."""
+    from s2r.domains import resolve_domain
+
+    files = [f for pat in args.runs for f in sorted(ROOT.glob(f"{pat.rstrip('/')}/**/adr.csv"))]
+    if not files:
+        sys.exit("no adr.csv found")
+    bounds = resolve_domain("peng_all")
+    params = [c[:-4] for c in pd.read_csv(files[0]).columns if c.endswith("_low")]
+    n = len(params) + 1
+    cols = 4
+    fig, axes = plt.subplots((n + cols - 1) // cols, cols, figsize=(3.2 * cols, 2.4 * ((n + cols - 1) // cols)),
+                             squeeze=False)
+    axes = axes.ravel()
+    cmap = colors_for([f.parent.name for f in files])
+    for f in files:
+        df = pd.read_csv(f)
+        x, col = df["timesteps"] / 1e6, cmap[f.parent.name]
+        axes[0].step(x, df["width"], where="post", color=col, lw=1.5, label=f.parent.name)
+        for ax, prm in zip(axes[1:], params):
+            ax.step(x, df[f"{prm}_low"], where="post", color=col, lw=1.5)
+            ax.step(x, df[f"{prm}_high"], where="post", color=col, lw=1.5)
+    axes[0].set_title("mean normalized width", color=TEXT)
+    axes[0].set_ylim(-0.02, 1.02)
+    axes[0].legend(fontsize=7)
+    for ax, prm in zip(axes[1:], params):
+        b = bounds.get(prm)
+        if isinstance(b, dict):
+            for v in (b["low"], b["high"]):
+                ax.axhline(float(v), color=TEXT2, lw=0.8, ls="--")
+            if b.get("log"):
+                ax.set_yscale("log")
+        elif b is not None:
+            ax.axhline(float(b), color=TEXT2, lw=0.8, ls="--")
+        ax.set_title(prm, color=TEXT)
+    for ax in axes[n:]:
+        ax.set_visible(False)
+    for ax in axes[:n]:
+        ax.set_xlabel("env steps (M)")
+    fig.suptitle("ADR ranges (dashed: peng_all bounds)", color=TEXT)
+    fig.tight_layout()
+    _save(fig, args.out or "adr_ranges.png")
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sp = p.add_subparsers(dest="cmd", required=True)
@@ -147,8 +192,11 @@ def main():
     s = sp.add_parser("sweep")
     s.add_argument("csv")
     s.add_argument("--out")
+    a = sp.add_parser("adr")
+    a.add_argument("runs", nargs="+")
+    a.add_argument("--out")
     args = p.parse_args()
-    {"curves": cmd_curves, "bars": cmd_bars, "sweep": cmd_sweep}[args.cmd](args)
+    {"curves": cmd_curves, "bars": cmd_bars, "sweep": cmd_sweep, "adr": cmd_adr}[args.cmd](args)
 
 
 if __name__ == "__main__":

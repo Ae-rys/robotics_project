@@ -21,6 +21,9 @@ seeds, identical evaluation episodes for every model.
   - FF + history baseline.
 - **Experiments**: Peng Table II (LSTM / FF / FF+Hist / FF no-rand), Table III ablations, Josifovski training
   strategies (ideal→randomized, curriculum, fine-tuning), one-parameter robustness sweeps.
+- **Optional extras** (branch `optim`, off by default): Automatic Domain Randomization (`lstm_adr`), an auxiliary
+  dynamics-prediction loss for the LSTM (`lstm_rand_auxmu`), LayerNorm critics with a higher update-to-data ratio
+  (`lstm_rand_ln`, `lstm_rand_ln_utd`). Run them with `scripts/run_experiments.sh optim`.
 
 ## Setup
 

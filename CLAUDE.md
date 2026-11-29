@@ -32,6 +32,7 @@ s2r/rdpg.py         recurrent agent: LSTM actor/critic (Peng Fig. 4), RDPG + epi
 s2r/evaluation.py   run_episodes (calls model.reset_state() per episode if present), evaluate_domains,
                     DomainEvaluator (eval.csv learning curves), MultiDomainEvalCallback (SB3 wrapper of it)
 s2r/config.py       YAML experiment configs with `inherit:` and `--set a.b=value` overrides
+s2r/adr.py          Automatic Domain Randomization (branch optim, optional; see "Optimizations")
 s2r/runs.py         find/load trained runs
 s2r/drake_fetch.py  FetchPush rebuilt in Drake (second engine as pseudo-"real"): MJCF conversion, DrakeFetchSim
                     (joint PD + IK), DrakeFetchPushEnv (same obs/goal/reward/RNG as FetchPush-v4), domain wrapper
@@ -40,9 +41,9 @@ configs/experiments/*.yaml    one file per experiment (all inherit base.yaml; ls
 scripts/train.py              train one config x seed  -> runs/<name>/seed<k>/
 scripts/evaluate.py           evaluate runs on domains -> results/*.csv
 scripts/sweep.py              success vs one parameter -> results/sweep_<param>.csv
-scripts/plot.py               curves | bars | sweep  -> figures/*.png (+ markdown table)
+scripts/plot.py               curves | bars | sweep | adr  -> figures/*.png (+ markdown table)
 scripts/check_env.py          gap (Peng Fig. 5 analogue) | sample | render | video (side-by-side GIFs -> figures/videos/)
-scripts/run_experiments.sh    batch launcher (table2 | lstm | ablation | strategies), parallel; PROFILE=gpu, GPUS="0 1"
+scripts/run_experiments.sh    batch launcher (table2 | lstm | ablation | strategies | optim), parallel; PROFILE=gpu, GPUS="0 1"
 scripts/pack_for_kaggle.sh    zip the code for a Kaggle Dataset
 configs/profiles/{cpu,gpu}.yaml  hardware profiles merged with --profile
 kaggle/s2r_kaggle.ipynb       Kaggle GPU runner notebook
@@ -202,6 +203,45 @@ Training is dominated by gradient updates, so a GPU helps a lot. The simulation 
   On Kaggle, do **not** reinstall torch.
 - Results from Kaggle (`runs/`, `results/`) unzip directly into the local project; evaluation and
   sweeps run fine on CPU.
+
+## Optimizations (branch optim)
+
+Optional extras, **all off by default**: with them off, training is bit-identical to `main` (checked on
+`smoke_lstm.yaml`: same progress.csv, eval, final eval and actor weights). Each has a config inheriting
+`lstm_rand` (`scripts/run_experiments.sh optim`, Kaggle section "Optimizations", results in `results/optim.csv`);
+compare with `lstm_rand` at the same budget (`PROFILE=''`, 1M steps). Unit checks: `python tests/test_optim.py`.
+Old `model.pt` files load unchanged (missing cfg keys take the defaults, i.e. off).
+
+- **ADR** (`s2r/adr.py`, config `lstm_adr`, top-level `adr:` block). OpenAI et al. 2019, "Solving Rubik's Cube
+  with a Robot Hand". Per parameter an interval [φ_L, φ_H] that starts at the nominal value, bounded by the
+  stage domain (`peng_all`). A fraction `p_boundary` = 0.5 of episodes fixes one boundary (param, side) drawn
+  uniformly; its success goes to buffer D_b; after `buffer_size` = 20 results, mean ≥ `t_high` = 0.7 widens that
+  side by one step, ≤ `t_low` = 0.3 narrows it (never past nominal). Step = `step_frac` = 0.1 of the bounds width,
+  in log space for log-uniform params. Choices: per-link params share one interval; sides where nominal is
+  already the bound are fixed (puck_damping low, table_height high); `action_timestep_lambda` (nominal None =
+  λ→∞) starts at λ = 1000 and only its low side moves; `obs_noise` (fixed 0.05 in peng_all) is a *level* that
+  moves from 0 to 0.05, used by all episodes. With n_envs > 1 each env gets its own domain through
+  `env_method("set_domain", dom, indices=[j])`, followed by an explicit `env.reset()` (the vec env auto-resets
+  at the end of the previous episode, before the new domain is set). Ranges logged to `adr.csv` (one row per
+  change; `width` = mean normalized interval width), plotted with `scripts/plot.py adr runs/lstm_adr`.
+  Hypothesis: before takeoff (~450k steps) the policy fails everywhere, so ADR stays at nominal (fast learning,
+  like `ff_norand`), then expands only as far as the policy copes. The ranges may never reach the full
+  peng_all on hard boundaries (friction 5, λ = 125): that is a result, not a bug.
+- **Auxiliary μ prediction** (`algo.aux_mu_coef`, config `lstm_rand_auxmu`: 0.1, linear head). Head f on the
+  actor LSTM output z_t, L_aux = mean_{b,t} ||f(z_t) − clip((μ − m_μ)/s_μ, ±5)||², added to the actor loss
+  (same backward, same policy delay; it shapes the actor's own memory, not the critic's). Target uses the mu
+  running normalizer even if `normalize: false`. Recurrent only (ValueError otherwise). `aux_mu_loss` column in
+  progress.csv. Hypothesis: explicit system identification makes z_t encode the dynamics faster (cf. Yu et al.
+  2017 UP-OSI; Kumar et al. 2021 RMA use a supervised dynamics/latent estimate).
+- **LayerNorm critics** (`algo.layer_norm`, `algo.actor_layer_norm`): Linear → LayerNorm → ReLU in the
+  feedforward branch and the head (LSTM untouched). Configs `lstm_rand_ln` (critic only) and `lstm_rand_ln_utd`
+  (+ `updates_per_collect` 80 instead of 40, ~2x gradient compute). Rationale: normalized critic features keep
+  Q-values and gradients bounded, which is what allows high update-to-data ratios in RLPD (Ball et al. 2023),
+  DroQ (Hiraoka et al. 2022, dropout + LN) and CrossQ (Bhatt et al. 2024, BatchNorm). Hypothesis: same or better
+  sample efficiency, and UTD 2x helps only with LN.
+- **Not done: AMP / torch.compile.** Could not be verified here (no GPU; torch.compile on Windows CPU needs a
+  C++ toolchain, and cuDNN LSTMs + autocast need a GradScaler). With 128-unit nets and batches of 32 episodes
+  the GPU is latency-bound, so the expected gain is small. A cheaper idea: one fused forward of the twin critics.
 
 ## Roadmap / TODO
 
