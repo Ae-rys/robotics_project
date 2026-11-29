@@ -459,6 +459,7 @@ def train_rdpg(cfg: dict, run_dir: Path, device: str = "auto", init_from: str | 
             if total >= next_eval:
                 next_eval = total + eval_freq
                 evaluator.evaluate(agent, total, stage)
+                agent.save(run_dir / "model.pt")  # rolling checkpoint (no RNG use): a run killed by a time limit stays usable
         evaluator.evaluate(agent, total, stage)
         if len(stages) > 1:
             agent.save(run_dir / f"model_stage{i}.pt")
