@@ -15,7 +15,6 @@
 \usepackage[noend]{algpseudocode}
 \usepackage{tikz}
 \usetikzlibrary{positioning,arrows.meta,fit,backgrounds,calc,shapes.geometric,shapes.misc,decorations.pathreplacing}
-\usepackage{pdflscape}
 \usepackage{hyperref}
 \usepackage{caption}
 
@@ -191,7 +190,7 @@ simulated by a different physics engine (\textbf{Drake}).
   \texttt{real\_E}: 80\,ms delay (unmodelled)\\
   \texttt{drake\_*}: other physics engine\\
   metric: success at the final step};
-\draw[darr, draw=cEval] (actor.west) -| node[lab, pos=0.75, left]{trained $\pi$} (eval.north east);
+\draw[darr, draw=cEval] (aupd.west) -| node[lab, pos=0.75, left]{trained $\pi$} (eval.north);
 
 % ------------------------------------------------------------------ groups
 \begin{scope}[on background layer]
@@ -427,7 +426,7 @@ wrapper, reward and protocol. The quantity of interest is the \emph{randomizatio
 averaged over seeds (\texttt{scripts/plot.py taskgain}).
 
 \begin{center}
-\begin{tabularx}{\textwidth}{@{}l l l X X@{}}
+\begin{tabularx}{\textwidth}{@{}l l X X X@{}}
 \toprule
 Task & Budget & Train domain & Targets & Hypothesis \\
 \midrule
@@ -452,7 +451,7 @@ Drake applies friction to both bodies, which explains part of the MuJoCo/Drake d
 \begin{table}[ht]
 \centering
 \small
-\begin{tabularx}{\textwidth}{@{}l l X l@{}}
+\begin{tabularx}{\textwidth}{@{}l X X l@{}}
 \toprule
 Branch & Configs & Question & Launcher mode \\
 \midrule
