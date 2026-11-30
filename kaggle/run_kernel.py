@@ -59,7 +59,11 @@ for log in sorted(glob.glob("runs/*/seed*.log")):
 
 # ---- evaluation of every finished (or checkpointed) run + plots
 runs = sorted({os.path.dirname(os.path.dirname(p)) for p in glob.glob("runs/*/seed*/model.pt")})
-if runs:
+if runs and job.get("post"):  # custom post-processing: shell commands, {runs} = finished run dirs
+    for cmd in job["post"]:
+        left = float(job.get("time_limit_h", 11.0)) * 3600 - (time.time() - t_start) - 8 * 60
+        sh(cmd.replace("{runs}", " ".join(runs)) + " 2>&1 | grep -v Adroit", timeout=max(left, 300))
+elif runs:
     left = float(job.get("time_limit_h", 11.0)) * 3600 - (time.time() - t_start) - 8 * 60
     out = job.get("eval_out", "results/eval.csv")
     sh(f"python scripts/evaluate.py {' '.join(runs)} --domains auto --episodes {job.get('eval_episodes', 200)} "
