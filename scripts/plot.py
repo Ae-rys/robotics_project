@@ -64,21 +64,33 @@ def cmd_curves(args):
     df = df.drop_duplicates(["run", "seed", "timesteps", "domain"], keep="last")
     domains = args.domains or list(dict.fromkeys(df["domain"]))
     cmap = colors_for(list(dict.fromkeys(df["run"])))
-    fig, axes = plt.subplots(1, len(domains), figsize=(3.2 * len(domains), 3.0), sharey=True, squeeze=False)
-    for ax, dom in zip(axes[0], domains):
+    ncols = min(len(domains), 4)
+    nrows = -(-len(domains) // ncols)
+    fig, axes = plt.subplots(nrows, ncols, figsize=(3.2 * ncols, 2.8 * nrows), sharey=True, squeeze=False,
+                             layout="constrained")
+    flat = axes.ravel()
+    for ax, dom in zip(flat, domains):
         sub = df[df["domain"] == dom]
         for run, g in sub.groupby("run", sort=False):
             # align seeds on a common grid of evaluation points
             piv = g.pivot_table(index="timesteps", columns="seed", values="success").sort_index().ffill()
             x, m, s = piv.index.values / 1e6, piv.mean(axis=1).values, piv.std(axis=1).fillna(0).values
             ax.plot(x, m, lw=2, color=cmap[run], label=f"{run} (n={piv.shape[1]})")
-            ax.fill_between(x, m - s, m + s, color=cmap[run], alpha=0.15, lw=0)
+            ax.fill_between(x, np.clip(m - s, 0, 1), np.clip(m + s, 0, 1), color=cmap[run], alpha=0.15, lw=0)
         ax.set_title(dom, color=TEXT)
-        ax.set_xlabel("env steps (M)")
         ax.set_ylim(-0.02, 1.02)
-    axes[0][0].set_ylabel("success rate")
-    axes[0][-1].legend(loc="lower right", fontsize=8)
-    fig.suptitle("Learning curves: mean ± std over seeds", color=TEXT)
+    for ax in flat[len(domains) - ncols:len(domains)]:
+        ax.set_xlabel("env steps (M)")
+    for row in axes:
+        row[0].set_ylabel("success rate")
+    handles, labels = flat[0].get_legend_handles_labels()
+    for ax in flat[len(domains):]:  # unused panels: the first one holds the legend
+        ax.axis("off")
+    if len(domains) < len(flat):
+        flat[len(domains)].legend(handles, labels, loc="center", fontsize=9, frameon=False)
+    else:
+        fig.legend(handles, labels, loc="outside lower center", ncol=len(labels), fontsize=9, frameon=False)
+    fig.suptitle("Learning curves: mean ± std over seeds (shaded, clipped to [0, 1])", color=TEXT)
     _save(fig, args.out or "learning_curves.png")
 
 

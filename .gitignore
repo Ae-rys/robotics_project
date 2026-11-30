@@ -18,3 +18,8 @@ figures/videos/
 # Local Claude Code settings
 .claude/settings.local.json
 .cache/
+
+# Kaggle downloads (unzipped into runs/) and their training logs
+kaggle/*.zip
+logs/
+results/*.log

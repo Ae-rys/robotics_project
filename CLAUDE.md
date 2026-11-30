@@ -187,6 +187,11 @@ Deviations forced by FetchPush, to document in the report:
   (≥ 2–5), action delay (≥ 2), obs noise (≥ 0.5x std) and, mildly, extreme controller gain. Puck mass/damping,
   link mass, joint damping and timestep jitter have no effect (mocap control). Expect weak ablation effects
   for those parameters.
+- Table II at 1M steps, 4 seeds (2026-11-30, randomization from the first episode): ff_norand learns (nominal 1.00);
+  ff_hist_rand learns late on every seed (takeoff 850k-1M, peng_all 0.54 ± 0.21, still rising); ff_rand and
+  lstm_rand stay at chance on all seeds. Kaggle `lstm_rand_5M` (2 seeds, 5M steps): flat 0.08 throughout, so
+  the LSTM failure is not a budget problem. The LSTM agent has never been shown to learn FetchPush (only Reach;
+  the push pilot was 200k steps): test `lstm_norand` at 1M before blaming the randomization.
 
 ## Kaggle GPU workflow
 
