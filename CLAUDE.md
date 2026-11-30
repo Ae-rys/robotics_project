@@ -78,6 +78,7 @@ Override anything from the CLI: `--set stages.0.timesteps=3e5 algo.batch_size=25
 | Architectures: LSTM / FF / FF+Hist(8) / FF no Rand | `lstm_rand` / `ff_rand` / `ff_hist_rand` / `ff_norand` |
 | Table III ablations (LSTM policies) | `ablation_*` configs (inherit `lstm_rand`) |
 | (not in Peng) controls | `lstm_no_omniscient`, `lstm_norand`, `lstm_rand_plain` (no stabilizers) |
+| (not in Peng) linear randomization curriculum | `lstm_ramp`: stage `ramp: [0, 1]`, `ramp_steps`, `ramp_every` scale `peng_all` from nominal to full (`domains.scale_domain`); `rand_scale` logged in progress.csv |
 | Real robot | pseudo-real fixed domains `real_A`, `real_B` (slippery, the "chips bag" test), `real_C` (+ unmodelled 1-step delay); harder `real_D` (friction 3, inside the randomized range) and `real_E` (unmodelled 2-step delay) |
 | Real robot, other physics | `drake_nominal`, `drake_A`..`drake_E`: same scene and targets simulated by **Drake** (`engine: drake`) |
 

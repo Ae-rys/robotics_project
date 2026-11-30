@@ -109,6 +109,49 @@ def sample_domain(domain: dict, rng: np.random.Generator) -> dict:
     }
 
 
+def scale_domain(domain: dict, alpha: float) -> dict:
+    """Shrink a domain toward the nominal simulator: ``alpha = 0`` -> nominal, ``alpha = 1`` -> ``domain``.
+
+    Used for a linear randomization curriculum. Each bound ``b`` of a range, and each fixed value, becomes
+    ``nom + alpha (b - nom)``, in log space for ``log: true`` ranges (so [0.1, 5] around 1 becomes
+    [0.1^a, 5^a]). Parameters whose nominal is ``None`` are rates of a random effect
+    (``action_timestep_lambda``: mean extra delay 1/lambda): their values are divided by ``alpha``, which
+    scales the mean delay by ``alpha``, and they are dropped at ``alpha = 0``. Non-numeric keys (``engine``,
+    ``drake``) are kept as they are.
+    """
+    alpha = float(np.clip(alpha, 0.0, 1.0))
+    out = {}
+    for name, spec in domain.items():
+        if name not in PARAMS:
+            out[name] = copy.deepcopy(spec)
+            continue
+        nom = PARAMS[name]["nominal"]
+        if alpha >= 1.0:
+            out[name] = copy.deepcopy(spec)
+            continue
+        if nom is None:  # rate of a random effect: lambda / alpha
+            if alpha > 0.0:
+                out[name] = ({**spec, "low": float(spec["low"]) / alpha, "high": float(spec["high"]) / alpha}
+                             if _is_range(spec) else float(spec) / alpha)
+            continue
+        if _is_range(spec):
+            log = bool(spec.get("log", False))
+
+            def lerp(b):
+                return float(np.exp((1 - alpha) * np.log(nom) + alpha * np.log(b))) if log \
+                    else float(nom + alpha * (b - nom))
+
+            lo, hi = lerp(float(spec["low"])), lerp(float(spec["high"]))
+            if PARAMS[name]["dtype"] is int:
+                lo, hi = int(round(lo)), int(round(hi))
+            out[name] = {**spec, "low": lo, "high": hi}
+        else:
+            val = np.asarray(spec, dtype=float)
+            val = nom + alpha * (val - nom)
+            out[name] = int(round(float(val))) if PARAMS[name]["dtype"] is int else val.tolist()
+    return out
+
+
 def mu_to_vector(mu: dict) -> np.ndarray:
     """Flatten ``mu`` into a fixed-size float vector (e.g. for an omniscient critic)."""
     parts = []

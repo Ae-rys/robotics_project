@@ -33,7 +33,7 @@ import torch.nn as nn
 import torch.nn.functional as F
 
 from .config import as_number
-from .domains import mu_to_vector
+from .domains import mu_to_vector, resolve_domain, scale_domain
 
 DEFAULTS = dict(
     recurrent=True,            # False = feedforward policy/critic (same algorithm)
@@ -411,7 +411,7 @@ def train_rdpg(cfg: dict, run_dir: Path, device: str = "auto", init_from: str | 
     eval_freq = int(as_number(ev["freq"]))
     prog_f = open(run_dir / "progress.csv", "w", newline="")
     prog = csv.DictWriter(prog_f, fieldnames=["timesteps", "episodes", "updates", "fps", "rollout_success",
-                                              "critic_loss", "actor_loss", "q_mean", "stage"])
+                                              "critic_loss", "actor_loss", "q_mean", "stage", "rand_scale"])
     prog.writeheader()
 
     total, n_eps, t0 = 0, 0, time.time()
@@ -419,7 +419,25 @@ def train_rdpg(cfg: dict, run_dir: Path, device: str = "auto", init_from: str | 
         steps = int(as_number(st["timesteps"]))
         stage = f"{i}:{st['domain'] if isinstance(st['domain'], str) else 'custom'}"
         print(f"== stage {i}: domain={st['domain']}  timesteps={steps}")
-        set_domain(env, st["domain"])
+        # Optional linear randomization curriculum: `ramp: [a0, a1]` scales the domain from a0 to a1 over
+        # `ramp_steps` (default: the whole stage), see domains.scale_domain. 0 = nominal, 1 = full domain.
+        full = resolve_domain(st["domain"]) if isinstance(st["domain"], str) else dict(st["domain"] or {})
+        ramp = st.get("ramp")
+        ramp_steps = int(as_number(st.get("ramp_steps", steps)))
+        ramp_every = int(as_number(st.get("ramp_every", 10000)))
+        stage_start = total
+
+        def scale_at(t):
+            if ramp is None:
+                return 1.0
+            a0, a1 = float(ramp[0]), float(ramp[1])
+            return a0 + (a1 - a0) * min(1.0, (t - stage_start) / max(1, ramp_steps))
+
+        scale = scale_at(total)
+        set_domain(env, scale_domain(full, scale))
+        next_ramp = total + ramp_every
+        if ramp is not None:
+            print(f"   randomization ramp {ramp[0]} -> {ramp[1]} over {ramp_steps} steps (update every {ramp_every})")
         obs = env.reset()  # so that the new domain applies from the first episode
         evaluator.evaluate(agent, total, stage)
         next_eval, stage_end = total + eval_freq, total + steps
@@ -437,13 +455,17 @@ def train_rdpg(cfg: dict, run_dir: Path, device: str = "auto", init_from: str | 
             if n_eps % (10 * len(o)) == 0 and logs:
                 row = dict(timesteps=total, episodes=n_eps, updates=agent.n_updates,
                            fps=round(total / (time.time() - t0)), rollout_success=round(np.mean(recent), 3),
-                           stage=stage)
+                           stage=stage, rand_scale=round(scale, 4))
                 for k in ("critic_loss", "actor_loss", "q_mean"):
                     vals = [d[k] for d in logs if k in d]
                     row[k] = round(float(np.mean(vals)), 4) if vals else ""
                 prog.writerow(row)
                 prog_f.flush()
                 logs = []
+            if ramp is not None and total >= next_ramp:  # takes effect at each env's next episode reset
+                next_ramp = total + ramp_every
+                scale = scale_at(total)
+                set_domain(env, scale_domain(full, scale))
             if total >= next_eval:
                 next_eval = total + eval_freq
                 evaluator.evaluate(agent, total, stage)
