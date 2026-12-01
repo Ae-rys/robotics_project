@@ -1,0 +1,13 @@
+run,seed,path,domain,success,success_se,ret,final_dist,n
+lstm_rand_long,0,/kaggle/working/s2r_project/runs/lstm_rand_long/seed0,nominal,1.0,0.0,-9.565,0.019158549069895277,200
+lstm_rand_long,0,/kaggle/working/s2r_project/runs/lstm_rand_long/seed0,real_A,1.0,0.0,-9.72,0.017772268343256778,200
+lstm_rand_long,0,/kaggle/working/s2r_project/runs/lstm_rand_long/seed0,real_B,1.0,0.0,-9.77,0.017707515229108076,200
+lstm_rand_long,0,/kaggle/working/s2r_project/runs/lstm_rand_long/seed0,real_C,1.0,0.0,-19.07,0.015572715122998914,200
+lstm_rand_long,0,/kaggle/working/s2r_project/runs/lstm_rand_long/seed0,real_D,0.915,0.01971991379291502,-19.185,0.032899758282286404,200
+lstm_rand_long,0,/kaggle/working/s2r_project/runs/lstm_rand_long/seed0,real_E,0.295,0.03224709289222829,-41.995,0.09989037525855471,200
+lstm_rand_long,0,/kaggle/working/s2r_project/runs/lstm_rand_long/seed0,drake_nominal,0.865,0.02416350554038052,-18.93,0.04891981245173886,200
+lstm_rand_long,0,/kaggle/working/s2r_project/runs/lstm_rand_long/seed0,drake_A,1.0,0.0,-12.94,0.019377257176005528,200
+lstm_rand_long,0,/kaggle/working/s2r_project/runs/lstm_rand_long/seed0,drake_B,0.7,0.0324037034920393,-26.94,0.052761167403418685,200
+lstm_rand_long,0,/kaggle/working/s2r_project/runs/lstm_rand_long/seed0,drake_C,0.36,0.03394112549695428,-38.12,0.094014209495338,200
+lstm_rand_long,0,/kaggle/working/s2r_project/runs/lstm_rand_long/seed0,drake_D,0.255,0.03082004218037347,-42.115,0.13643716861543376,200
+lstm_rand_long,0,/kaggle/working/s2r_project/runs/lstm_rand_long/seed0,drake_E,0.315,0.032846232660687286,-41.84,0.1072491941564199,200
