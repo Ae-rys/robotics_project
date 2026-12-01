@@ -199,6 +199,10 @@ Deviations forced by FetchPush, to document in the report:
   575k). So the recurrent agent itself learns far slower; randomization is not the main obstacle. Next test:
   `recurrent_critic: false` (LSTM actor + feedforward omniscient critic), configs `lstm_norand_ffcritic`,
   `lstm_rand_ffcritic`.
+- Kaggle `*_ffcritic_1M` (seed 0, 2026-12-01): **the recurrent critic was the bottleneck.** LSTM actor + FF critic
+  on nominal learns like FF (0.56 at 400k, 1.00 at 600k; final nominal 0.995, peng_all 0.755, real_A/B/C ~1.0,
+  real_D 0.365, real_E 0.44). Randomized from the start (`lstm_rand_ffcritic`): still chance at 1M, like ff_rand.
+  Next (Kaggle, 2M steps): `lstm_ramp_ffcritic` (curriculum) vs `lstm_rand_ffcritic`.
 
 ## Kaggle GPU workflow
 
