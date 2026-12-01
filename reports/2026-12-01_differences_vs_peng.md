@@ -105,10 +105,7 @@ Our loop alternates both: collect one episode in each of the 4 environments (200
 - **Small data budget.** With 4M samples and reuse 1, we would get only 4M / 1.6k = 2,500 updates, far too few
   to learn. Heavy reuse is how HER-style agents learn FetchPush from few samples. OpenAI's HER code does 40
   updates per collection cycle, and our 40 comes from there, via the feedforward pilot that learned with it.
-- **Why not 100M samples like Peng?** Simulation speed. At ~1-2k steps/s on Kaggle's 4 CPU cores, 100M steps
-  would take 14-28 h, beyond the 12 h session limit, and a run cannot resume across sessions (the rolling
-  checkpoint saves the model, not the replay buffer). Locally (12 cores) it may be 5-10 h at full CPU load. These
-  speeds are estimates, not measurements.
+- **Why not 100M samples like Peng?** Simulation speed and session limits, detailed in section 4.5.
 
 ### 4.4 What the budget difference does
 
@@ -126,6 +123,72 @@ Our loop alternates both: collect one episode in each of the 4 environments (200
    e.g. 128-episode batches with 3 updates per collect (reuse ~96x).
    - On a GPU, this should be faster per hour, since a bigger batch is processed in parallel.
    - Whether it learns in fewer samples is untested.
+
+### 4.5 Limitations: how far can we push the data budget?
+
+Nothing in the method stops us from training on more data. The limits are compute, time and session constraints.
+
+**Hardware.**
+
+| Resource | What we have | Constraint |
+|---|---|---|
+| Kaggle | 2x T4 GPU, **4 CPU cores**, 12 h per session, ~30 GPU-h per week | the simulation runs on the 4 CPU cores; a run must finish within one session |
+| Local laptop | 12 CPU cores, no GPU | overheats under long full load; suspends on lid close unless inhibited |
+| Peng | 100-core cluster, 8 h per policy | — |
+
+**Run time is set by gradient updates, not by simulation.** One collect (200 transitions) is cheap. 40 or 10 LSTM
+updates over 32-episode batches are not.
+
+| `updates_per_collect` | Measured throughput (Kaggle T4) |
+|---|---|
+| 40 | ~130-160 env steps/s |
+| 10 | ~270 env steps/s |
+
+So at a fixed number of updates per collect, more data means proportionally more time.
+
+| Steps at 10 updates/collect | Time | Fits in one Kaggle session? |
+|---|---|---|
+| 4M | ~4 h | yes |
+| 10M | ~10 h + evaluations | barely, too tight to be safe |
+| 20M | ~20 h | no |
+| 100M (Peng) | ~100 h | no |
+
+**More data at a fixed total number of updates.** Lowering `updates_per_collect` as the budget grows keeps the
+update cost fixed (~200k updates) and lowers the reuse:
+
+| Steps | `updates_per_collect` | Updates | Reuse | Limited by |
+|---|---|---|---|---|
+| 4M (`lstm_rand_long`) | 10 | 200k | 80x | updates (~4 h measured) |
+| 10M | 4 | 200k | 32x | simulation, est. 2-5 h on Kaggle |
+| 20M | 2 | 200k | 16x | simulation, est. 4-11 h on Kaggle |
+| 100M (Peng) | ~0.4 | ~200k | ~3x | simulation, est. 14-28 h on Kaggle, 5-10 h locally at full load |
+
+The simulation-bound speeds (~0.5-1.5k steps/s on Kaggle's 4 cores) are **estimates, not measurements**. Raw
+MuJoCo runs at ~1100 steps/s per env, but our loop also runs the LSTM policy at every control step.
+
+**Other limits that grow with the budget.**
+- **No true resume.** The rolling checkpoint saves the model, optimizers and normalizers, but not the replay buffer
+  or the step counter. A run cut by the 12 h limit can only be fine-tuned from (`--init-from`), not continued as
+  the same run.
+- **Evaluation cost.** One evaluation is 350 episodes (50 on each of 7 domains), about 1 min. Every 100k steps, that
+  is ~30 min for 4M but ~3 h for 20M, so long runs need an evaluation every ~500k.
+- **Replay buffer.** It holds 1M transitions, 25% of a 4M run but only 5% of a 20M run. Long runs train on recent
+  data only. That is probably harmless (old data comes from a worse policy), but it is one more difference from
+  short runs.
+- **Quota.** One 10 h run on both GPUs uses ~2/3 of the weekly Kaggle GPU quota, so long runs compete with seeds and
+  ablations.
+
+**Why more data would still be worth it.**
+- `lstm_rand_long` takes off late (2.6M of 4M), which leaves little margin for a seed that takes off later.
+- It is still improving on `real_D` at the end (0.62 at 3M, 0.68 at 3.5M, 0.94 at 4M).
+- Lower reuse is also the cleanest test of our explanation of the recurrent critic's failure.
+
+**Plan.** First measure the real throughput at 2 and 4 updates per collect (~15 min on Kaggle, or ~5 min locally).
+If it holds, run `lstm_rand_long`-style at 10M steps with 4 updates per collect (reuse 32x).
+
+**Consequence for the report.** All our results are in a **low-data, high-reuse regime** compared with Peng:
+4M samples and ~80x reuse vs ~100M and ~1x. Conclusions about learning speed, take-off time and which stabilizers
+are needed may not transfer to Peng's regime. Final success rates are easier to compare.
 
 ## 5. Results side by side
 
@@ -151,6 +214,8 @@ Our loop alternates both: collect one episode in each of the 4 environments (200
 | Is the LSTM result robust? | `lstm_rand_long` seed 1 (and 2) | next session |
 | Table II at a shared budget | `ff_norand`, `ff_rand`, `ff_hist_rand` at 4M / 10 | to do |
 | Do bigger batches converge faster per hour? | `lstm_rand_long` with `batch_episodes: 128`, `updates_per_collect: 3` | proposed |
+| How fast is training when simulation-bound? | throughput benchmark at 2 and 4 updates/collect | proposed (~15 min) |
+| Does more data with less reuse help? | 10M steps, 4 updates/collect (reuse 32x) | after the benchmark |
 | Table III (which randomization matters) | `ablation_*` at 4M / 10 | after the above |
 | Second physics engine | evaluate all policies on `drake_*` | started once, stopped (laptop heat) |
 
@@ -159,6 +224,9 @@ Our loop alternates both: collect one episode in each of the 4 environments (200
 1. Cartesian mocap control, 50-step episodes, 5 cm threshold, 23 randomized values, a simulated "real world".
 2. **25x fewer samples than Peng, compensated by ~80x data reuse.** At higher reuse (320x), Peng's recurrent
    critic does not learn. This is a finding, not just a deviation.
-3. Which stabilizers were on for each number (pending the plain-RDPG test).
-4. MuJoCo's max friction rule makes puck friction < 1 inactive; `real_D` difficulty in MuJoCo comes from table
+3. **Our compute limits** (section 4.5): 12 h Kaggle sessions without true resume, 4 CPU cores for simulation, a
+   weekly GPU quota, and a laptop that overheats. They are why we stay at 4M samples. Learning-speed conclusions
+   may not transfer to Peng's data-rich regime.
+4. Which stabilizers were on for each number (pending the plain-RDPG test).
+5. MuJoCo's max friction rule makes puck friction < 1 inactive; `real_D` difficulty in MuJoCo comes from table
    height x friction (see CLAUDE.md, Drake section).
