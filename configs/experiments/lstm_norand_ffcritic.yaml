@@ -1,0 +1,6 @@
+# Diagnostic (not in Peng): LSTM actor + feedforward critic Q(s, g, a, mu), nominal dynamics.
+# lstm_norand (LSTM actor + LSTM critic) only reached 0.16-0.18 nominal success at 1M steps (Kaggle, 2 seeds),
+# while the feedforward agent (ff_norand) reaches 1.00 by ~575k. Tests whether the recurrent critic is the bottleneck.
+inherit: lstm_norand.yaml
+name: lstm_norand_ffcritic
+algo: {recurrent_critic: false}

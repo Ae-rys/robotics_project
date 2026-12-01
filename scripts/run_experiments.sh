@@ -8,6 +8,8 @@
 #   scripts/run_experiments.sh strategies          # Josifovski strategies
 #   scripts/run_experiments.sh tasks               # other tasks: Reach + Slide x (ff_norand, ff_rand, lstm_rand)
 #   scripts/run_experiments.sh tasks_reach         #   only Reach (negative control) / tasks_slide: only Slide
+#   scripts/run_experiments.sh tricks              # what each RDPG stabilizer brings to lstm_rand (leave-one-out,
+#                                                  # plain, plain + norm); the lstm_rand reference comes from table2
 #   PROFILE=gpu N_PARALLEL=2 SEEDS="0 1" scripts/run_experiments.sh table2   # Kaggle GPU
 #   SEEDS="0 1" N_PARALLEL=3 EXTRA="stages.0.timesteps=5e5" scripts/run_experiments.sh table2
 #   SKIP="lstm_rand:0" scripts/run_experiments.sh table2    # skip config:seed pairs (e.g. already running)
@@ -29,9 +31,10 @@ case "${1:-}" in
   tasks_reach) CONFIGS="reach_ff_norand reach_ff_rand reach_lstm_rand" ;;   # 2e5 steps each (short)
   tasks_slide) CONFIGS="slide_ff_norand slide_ff_rand slide_lstm_rand" ;;   # 2e6 steps each (long)
   tasks)      CONFIGS="reach_ff_norand reach_ff_rand reach_lstm_rand slide_ff_norand slide_ff_rand slide_lstm_rand" ;;
+  tricks)     CONFIGS="lstm_rand_no_td3 lstm_rand_no_norm lstm_rand_no_randeps lstm_rand_no_clipl2 lstm_rand_no_gradclip lstm_rand_plain lstm_rand_plain_plus_norm" ;;
   *) CONFIGS="$*" ;;
 esac
-[ -z "$CONFIGS" ] && { echo "usage: $0 table2|lstm|ablation|strategies|tasks|tasks_reach|tasks_slide|<config names...>"; exit 1; }
+[ -z "$CONFIGS" ] && { echo "usage: $0 table2|lstm|ablation|strategies|tricks|tasks|tasks_reach|tasks_slide|<config names...>"; exit 1; }
 
 read -r -a gpu_list <<< "$GPUS"
 jobs=(); i=0

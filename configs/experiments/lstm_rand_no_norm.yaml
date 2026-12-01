@@ -1,0 +1,5 @@
+# Tricks ablation (leave-one-out): lstm_rand without running mean/std normalization of obs, goals and mu.
+inherit: lstm_rand.yaml
+name: lstm_rand_no_norm
+algo:
+  normalize: false

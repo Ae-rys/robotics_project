@@ -1,0 +1,5 @@
+# lstm_rand with a feedforward omniscient critic Q(s, g, a, mu) (asymmetric actor-critic, not in Peng):
+# the LSTM actor must still infer the dynamics from its history; the critic gets them from mu.
+inherit: lstm_rand.yaml
+name: lstm_rand_ffcritic
+algo: {recurrent_critic: false}
