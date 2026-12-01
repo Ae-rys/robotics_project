@@ -6,6 +6,8 @@
 #   scripts/run_experiments.sh lstm                # LSTM controls (memory / omniscient critic / no rand)
 #   scripts/run_experiments.sh ablation            # Peng Table III (LSTM policies)
 #   scripts/run_experiments.sh strategies          # Josifovski strategies
+#   scripts/run_experiments.sh tricks              # what each RDPG stabilizer brings to lstm_rand (leave-one-out,
+#                                                  # plain, plain + norm); the lstm_rand reference comes from table2
 #   PROFILE=gpu N_PARALLEL=2 SEEDS="0 1" scripts/run_experiments.sh table2   # Kaggle GPU
 #   SEEDS="0 1" N_PARALLEL=3 EXTRA="stages.0.timesteps=5e5" scripts/run_experiments.sh table2
 #   SKIP="lstm_rand:0" scripts/run_experiments.sh table2    # skip config:seed pairs (e.g. already running)
@@ -24,9 +26,10 @@ case "${1:-}" in
   lstm)       CONFIGS="lstm_rand lstm_no_omniscient lstm_norand lstm_rand_plain" ;;
   ablation)   CONFIGS="ablation_fixed_timestep ablation_no_obs_noise ablation_fixed_link_mass ablation_fixed_friction" ;;
   strategies) CONFIGS="ideal2rand curriculum finetune" ;;
+  tricks)     CONFIGS="lstm_rand_no_td3 lstm_rand_no_norm lstm_rand_no_randeps lstm_rand_no_clipl2 lstm_rand_no_gradclip lstm_rand_plain lstm_rand_plain_plus_norm" ;;
   *) CONFIGS="$*" ;;
 esac
-[ -z "$CONFIGS" ] && { echo "usage: $0 table2|lstm|ablation|strategies|<config names...>"; exit 1; }
+[ -z "$CONFIGS" ] && { echo "usage: $0 table2|lstm|ablation|strategies|tricks|<config names...>"; exit 1; }
 
 read -r -a gpu_list <<< "$GPUS"
 jobs=(); i=0

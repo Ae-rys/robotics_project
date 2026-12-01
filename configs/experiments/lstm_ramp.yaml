@@ -1,0 +1,8 @@
+# lstm_rand with a linear randomization curriculum (not in Peng): the peng_all ranges grow linearly from the
+# nominal simulator (scale 0) to the full ranges (scale 1) over the first 600k steps, then stay full.
+# Motivation: lstm_rand never left chance with randomization from the first episode (1M local, 5M on Kaggle),
+# while the same agent family learns the nominal task. See domains.scale_domain.
+inherit: lstm_rand.yaml
+name: lstm_ramp
+stages:
+  - {domain: peng_all, timesteps: 1e6, ramp: [0.0, 1.0], ramp_steps: 6e5}

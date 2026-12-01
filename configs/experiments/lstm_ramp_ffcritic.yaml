@@ -1,0 +1,5 @@
+# LSTM actor + feedforward omniscient critic (recurrent_critic: false, learns nominal like FF: lstm_norand_ffcritic)
+# with the linear randomization curriculum of lstm_ramp: peng_all grows from nominal to full over 600k steps.
+inherit: lstm_ramp.yaml
+name: lstm_ramp_ffcritic
+algo: {recurrent_critic: false}
