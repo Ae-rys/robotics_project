@@ -46,7 +46,7 @@ scripts/run_experiments.sh    batch launcher (table2 | lstm | ablation | strateg
 scripts/pack_for_kaggle.sh    zip the code for a Kaggle Dataset
 configs/profiles/{cpu,gpu}.yaml  hardware profiles merged with --profile
 kaggle/s2r_kaggle.ipynb       Kaggle GPU runner notebook
-kaggle/s2r_kaggle_long.ipynb  Kaggle: lstm_rand for 5M steps (2 seeds, runs/lstm_rand_5M), 11 h watchdog
+kaggle/s2r_kaggle_long.ipynb  Kaggle: list of (config, seed) jobs, one per GPU -> runs/<config>_<TAG>/, 11 h watchdog
 ```
 
 ## Typical workflow
@@ -135,6 +135,8 @@ Deviations forced by FetchPush, to document in the report:
   (noisy) as a_{t-1}. The online step-by-step forward and the sequence forward are checked to agree.
 - Reward is recomputed in the buffer as -(||ag_{t+1} - g_t|| > distance_threshold). This matches FetchPush's
   sparse reward; update `RDPG.reward_fn` if the env's reward changes.
+- `recurrent_critic: false` keeps the LSTM actor but makes the critic feedforward, Q(s, g, a, mu) (asymmetric
+  actor-critic). Not Peng (his critic is recurrent); with mu the critic input is close to Markov.
 - Beyond Peng's plain RDPG, these options are on by default for stability (all configurable): twin
   critics + target smoothing + policy delay (TD3), target clipping to [-1/(1-γ), 0], action L2,
   HER-style obs/goal/mu normalization (clip 5, `normalize`), random-action exploration (eps 0.3) +
@@ -193,6 +195,10 @@ Deviations forced by FetchPush, to document in the report:
   lstm_rand stay at chance on all seeds. Kaggle `lstm_rand_5M` (2 seeds, 5M steps): flat 0.08 throughout, so
   the LSTM failure is not a budget problem. The LSTM agent has never been shown to learn FetchPush (only Reach;
   the push pilot was 200k steps): test `lstm_norand` at 1M before blaming the randomization.
+- Kaggle `lstm_norand_1M` (2 seeds, nominal, LSTM actor + LSTM critic): 0.16 / 0.18 nominal at 1M (FF: 1.00 by
+  575k). So the recurrent agent itself learns far slower; randomization is not the main obstacle. Next test:
+  `recurrent_critic: false` (LSTM actor + feedforward omniscient critic), configs `lstm_norand_ffcritic`,
+  `lstm_rand_ffcritic`.
 
 ## Kaggle GPU workflow
 

@@ -38,6 +38,8 @@ from .domains import mu_to_vector, resolve_domain, scale_domain
 DEFAULTS = dict(
     recurrent=True,            # False = feedforward policy/critic (same algorithm)
     omniscient_critic=True,    # give mu to the critic (Peng); False = critic without mu
+    recurrent_critic=True,     # Peng: LSTM critic. False = feedforward critic Q(s, g, a, mu) with an LSTM actor
+                               # (asymmetric actor-critic; mu makes the critic's input ~Markov)
     emb=128, hid=128, ff=128, head=[128, 128],   # Peng: 128 everywhere
     learning_rate=5e-4,        # Peng: Adam 5e-4 for both networks
     critic_lr=None,            # default: same as learning_rate
@@ -212,7 +214,8 @@ class RDPG:
                    recurrent=bool(c["recurrent"]))
         self.actor = Actor(o_dim, g_dim, a_dim, **net).to(self.device)
         n_q = 2 if c["twin_critic"] else 1
-        self.critics = nn.ModuleList([Critic(o_dim, g_dim, a_dim, mu_in, **net) for _ in range(n_q)]).to(self.device)
+        net_q = {**net, "recurrent": bool(c["recurrent"]) and bool(c["recurrent_critic"])}
+        self.critics = nn.ModuleList([Critic(o_dim, g_dim, a_dim, mu_in, **net_q) for _ in range(n_q)]).to(self.device)
         self.actor_t = copy.deepcopy(self.actor).requires_grad_(False)
         self.critics_t = copy.deepcopy(self.critics).requires_grad_(False)
         self.actor_opt = torch.optim.Adam(self.actor.parameters(), lr=float(c["learning_rate"]))
@@ -401,7 +404,7 @@ def train_rdpg(cfg: dict, run_dir: Path, device: str = "auto", init_from: str | 
     else:
         agent = RDPG(o_dim, g_dim, a_dim, mu_dim, T, thr, algo, device=device, seed=seed)
     c = agent.cfg
-    print(f"[rdpg] device={agent.device} recurrent={c['recurrent']} omniscient={c['omniscient_critic']} "
+    print(f"[rdpg] device={agent.device} recurrent={c['recurrent']} recurrent_critic={c['recurrent_critic']} omniscient={c['omniscient_critic']} "
           f"actor params={sum(p.numel() for p in agent.actor.parameters()):,}")
     buf = EpisodeBuffer(max(1, int(c["buffer_size"]) // T), T, o_dim, g_dim, a_dim, mu_dim, seed=seed)
     her_k = 1.0 - 1.0 / (1.0 + float(c["n_sampled_goal"]))
