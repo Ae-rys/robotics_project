@@ -153,7 +153,8 @@ simulated by a different physics engine (\textbf{Drake}).
   \textbf{\textcolor{cCritic}{Omniscient critic $Q_{\phi}(\tilde s_t,a_t,y_t,g,\mu)$}}\\[2pt]
   \footnotesize own LSTM memory $y_t$; receives the true $\mu$\\
   (training only, never given to $\pi$)\\
-  \trick{TD3: twin critics $Q_{\phi_1},Q_{\phi_2}$}};
+  \trick{TD3: twin critics $Q_{\phi_1},Q_{\phi_2}$}\\
+  \opt{or feed-forward $Q(s,g,a,\mu)$ (\texttt{recurrent\_critic: false})}};
 \draw[arr, draw=cTrick] (norm) -- node[lab, right]{minibatch of sequences} (critic);
 
 \node[box, draw=cCritic, fill=cCritic!12, text width=4.4cm, below=8mm of critic] (target) {%
@@ -250,7 +251,9 @@ one by one. Teal dashed elements are the extensions of the \texttt{optim} and \t
 \end{tikzpicture}
 \caption{Actor and critic (Peng et al., Fig.~4). The goal enters only the feed-forward branch, so the memory
 $z_t$ is independent of $g$ and per-timestep HER relabelling stays valid. The critic additionally sees
-$a_t$ and the true dynamics $\mu$. Feed-forward baselines drop the recurrent branch.}
+$a_t$ and the true dynamics $\mu$. Feed-forward baselines drop the recurrent branch. With
+\texttt{recurrent\_critic: false}, only the critic drops it: an LSTM actor with a feed-forward critic $Q(s,g,a,\mu)$, whose
+input is close to Markov because $\mu$ is given (an asymmetric actor--critic, not in Peng).}
 \label{fig:arch}
 \end{figure}
 
@@ -445,6 +448,72 @@ For Slide, \texttt{puck\_friction} is therefore a \emph{multiplier} applied to t
 (\texttt{friction\_on\_table}). Push keeps the old behaviour so that the existing results remain comparable.
 Drake applies friction to both bodies, which explains part of the MuJoCo/Drake differences.
 
+\paragraph{First results (Kaggle, 200 evaluation episodes).}
+\begin{center}
+\begin{tabular}{@{}l l c c c c c@{}}
+\toprule
+Task & Agent (seeds) & nominal & target 1 & target 2 & hard targets & $\Delta$ (best target) \\
+\midrule
+Reach & all 3 agents (4 each) & 1.00 & 1.00 & 1.00 & 1.00 & $0$ (ceiling) \\
+Slide & \texttt{ff\_norand} (1) & \textbf{0.71} & 0.07 ($\times1.3$) & 0.06 ($\times1.8$) & $\le 0.09$ & -- \\
+Slide & \texttt{ff\_rand} (1) & 0.12 & \textbf{0.19} & \textbf{0.27} & $\le 0.10$ & $+0.22$ \\
+Slide & \texttt{lstm\_rand} (2) & 0.07 & 0.10 & 0.14 & $\le 0.05$ & $+0.09$ \\
+\bottomrule
+\end{tabular}
+\end{center}
+Reach has no gap to close. On Slide, the non-randomized policy collapses as soon as the friction changes by 30\%, and
+randomization buys robustness at the price of nominal performance. The Slide runs used $2\cdot10^6$ steps at 40 updates per
+collect and had not converged. The LSTM row in particular falls under the replay-ratio problem of
+Sec.~\ref{sec:budget}, so it has to be rerun at the new budget.
+
+% -----------------------------------------------------------------------------
+\subsection{Linear randomization curriculum (\texttt{main}: \texttt{lstm\_ramp})}
+% -----------------------------------------------------------------------------
+Instead of sampling from the full $\rho_\mu$ from the first episode, the domain is scaled from the nominal simulator
+($\alpha=0$) to \texttt{peng\_all} ($\alpha=1$) over the stage:
+\begin{equation}
+  \alpha(t) = \alpha_0 + (\alpha_1-\alpha_0)\min\!\Big(1,\frac{t-t_0}{T_{\text{ramp}}}\Big),\qquad
+  b(\alpha) = \begin{cases} \exp\big((1-\alpha)\log x^{\text{nom}} + \alpha\log b\big) & \text{log-uniform range}\\
+  x^{\text{nom}} + \alpha\,(b - x^{\text{nom}}) & \text{otherwise}\end{cases}
+\end{equation}
+Here $b$ is each bound of a range (and each fixed value). For the timestep jitter, whose nominal is ``no jitter'', the rate
+$\lambda$ is divided by $\alpha$, so that the mean extra delay scales linearly. Unlike ADR, the schedule is fixed in advance and
+does not depend on the agent's success. The two curricula cannot be combined in one stage.
+
+% -----------------------------------------------------------------------------
+\subsection{Training budget and the recurrent critic}\label{sec:budget}
+% -----------------------------------------------------------------------------
+Every LSTM run at the initial budget ($10^6$ steps, $U=40$ updates per 4 collected episodes) stayed at chance level
+($\approx 0.07$): the reference \texttt{lstm\_rand}, all seven stabilizer ablations, and even \texttt{lstm\_norand} on the
+nominal domain. The diagnosis combines our runs and those on \texttt{main} (seed 0 unless stated, 200 episodes):
+\begin{center}
+\begin{tabular}{@{}l c c c c c c c@{}}
+\toprule
+Run & critic & steps & $U$ & updates & nominal & \texttt{peng\_all} & \texttt{real\_D} \\
+\midrule
+\texttt{lstm\_rand} & LSTM & 1M & 40 & 200k & 0.07 & 0.06 & 0.07 \\
+\texttt{lstm\_rand\_5M} (2 seeds) & LSTM & 5M & 40 & 1M & 0.07 & 0.06 & 0.07 \\
+\texttt{lstm\_norand} (nominal) & LSTM & 1M & 40 & 200k & 0.10 & 0.06 & 0.07 \\
+\texttt{lstm\_norand\_ffcritic} (nominal) & FF & 1M & 40 & 200k & \textbf{0.995} & 0.755 & 0.365 \\
+\texttt{lstm\_rand\_ffcritic} & FF & 1M & 40 & 200k & 0.07 & 0.055 & 0.065 \\
+\texttt{lstm\_rand\_long} & LSTM & 4M & \textbf{10} & 200k & \textbf{1.00} & \textbf{0.945} & \textbf{0.92} \\
+\bottomrule
+\end{tabular}
+\end{center}
+\begin{itemize}
+  \item More data alone does not help: 5M steps at $U=40$ never take off. More gradient updates do not help either:
+        \texttt{lstm\_rand\_long} takes off after $\approx130$k updates, fewer than the failed 1M runs performed.
+  \item The \emph{recurrent critic} fails at a high update-to-data ratio. A feed-forward critic learns at $U=40$, and the recurrent
+        critic learns at $U=10$. A plausible, untested mechanism: through the history, the recurrent critic can memorize replayed
+        episodes that are reused too often.
+  \item Peng's ratio is lower still: $\approx 8000$ updates of 128 episodes for $\approx10^8$ samples.
+  \item \textbf{Budget adopted for every LSTM experiment: $4\cdot10^6$ steps, $U=10$} ($\approx4$\,h on a T4). With it, the
+        randomized LSTM closes the \texttt{real\_D} gap (0.92 vs.\ 0.29--0.38 for \texttt{ff\_norand}). It does not help on
+        the unmodelled delay \texttt{real\_E} (0.32 vs.\ 0.41--0.50), as expected.
+  \item Randomizing from the first episode is a second, separate obstacle at $U=40$: \texttt{ff\_rand} and
+        \texttt{lstm\_rand\_ffcritic} also stay at chance level at 1M steps.
+\end{itemize}
+
 % =============================================================================
 \section{Summary of the experiments}
 % =============================================================================
@@ -457,7 +526,8 @@ Branch & Configs & Question & Launcher mode \\
 \midrule
 \texttt{main} & \texttt{lstm\_rand}, \texttt{ff\_rand}, \texttt{ff\_hist\_rand}, \texttt{ff\_norand} & Peng Table II: do memory and randomization help transfer? & \texttt{table2} \\
 \texttt{main} & \texttt{ablation\_fixed\_\{timestep, link\_mass, friction\}}, \texttt{\_no\_obs\_noise} & Peng Table III: which randomized parameters matter? & \texttt{ablation} \\
-\texttt{main} & \texttt{ideal2rand}, \texttt{curriculum}, \texttt{finetune} & Josifovski et al.\ training strategies & \texttt{strategies} \\
+\texttt{main} & \texttt{ideal2rand}, \texttt{curriculum}, \texttt{finetune}, \texttt{lstm\_ramp} & Josifovski et al.\ training strategies; linear curriculum & \texttt{strategies} \\
+\texttt{main} & \texttt{lstm\_rand\_long}, \texttt{lstm\_rand\_5M}, \texttt{*\_ffcritic} & training budget and recurrent vs.\ feed-forward critic & -- \\
 \texttt{ablation-tricks} & \texttt{lstm\_rand\_no\_\{td3, norm, randeps, clipl2, gradclip\}}, \texttt{\_plain}, \texttt{\_plain\_plus\_norm} & what does each stabilizer contribute? & \texttt{tricks} \\
 \texttt{tasks} & \texttt{\{reach, slide\}\_\{ff\_norand, ff\_rand, lstm\_rand\}} & does the gain from randomization depend on the task? & \texttt{tasks} \\
 \texttt{optim} & \texttt{lstm\_adr}, \texttt{lstm\_rand\_auxmu}, \texttt{lstm\_rand\_ln}, \texttt{lstm\_rand\_ln\_utd} & learned ranges, explicit identification, more stable/faster learning & \texttt{optim} \\
@@ -473,6 +543,8 @@ comparison share the same budget and hyper-parameters (\texttt{PROFILE=''}). Onl
 
 \paragraph{Known limitations.} Cartesian mocap control instead of joint position control (link masses and joint damping
 have little effect). $T=50$ instead of $100$. A $5$\,cm instead of $7$\,cm threshold. The friction-combination issue described
-above. Only 1--2 seeds for the extensions, because of the Kaggle GPU budget.
+above. Only 1--2 seeds for the extensions, because of the Kaggle GPU budget. The stabilizer ablation and the
+Table~III ablations run at $10^6$ steps / $U=40$ are uninformative (Sec.~\ref{sec:budget}) and must be rerun at
+$4\cdot10^6$ / $U=10$.
 
 \end{document}
