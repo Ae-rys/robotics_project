@@ -1,0 +1,11 @@
+# lstm_rand with more data and a lower replay ratio, closer to Peng (~100M samples, 8000 updates of 128 episodes).
+# 1M-step lstm_rand variants stayed at chance (tricks_a); updates dominate the cost, so 10 instead of 40 updates per
+# collect buys ~4x more env steps in the same time. Evaluations every 1e5 (instead of 25k) to save time.
+inherit: lstm_rand.yaml
+name: lstm_rand_long
+algo:
+  updates_per_collect: 10
+stages:
+  - {domain: peng_all, timesteps: 4e6}
+eval:
+  freq: 1e5

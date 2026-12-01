@@ -40,9 +40,9 @@ configs/experiments/*.yaml    one file per experiment (all inherit base.yaml; ls
 scripts/train.py              train one config x seed  -> runs/<name>/seed<k>/
 scripts/evaluate.py           evaluate runs on domains -> results/*.csv
 scripts/sweep.py              success vs one parameter -> results/sweep_<param>.csv
-scripts/plot.py               curves | bars | sweep  -> figures/*.png (+ markdown table)
+scripts/plot.py               curves | takeoff | bars | sweep  -> figures/*.png (+ markdown table)
 scripts/check_env.py          gap (Peng Fig. 5 analogue) | sample | render | video (side-by-side GIFs -> figures/videos/)
-scripts/run_experiments.sh    batch launcher (table2 | lstm | ablation | strategies), parallel; PROFILE=gpu, GPUS="0 1"
+scripts/run_experiments.sh    batch launcher (table2 | lstm | ablation | strategies | tricks), parallel; PROFILE=gpu, GPUS="0 1"
 scripts/pack_for_kaggle.sh    zip the code for a Kaggle Dataset
 configs/profiles/{cpu,gpu}.yaml  hardware profiles merged with --profile
 kaggle/s2r_kaggle.ipynb       Kaggle GPU runner notebook
@@ -141,11 +141,41 @@ Deviations forced by FetchPush, to document in the report:
   critics + target smoothing + policy delay (TD3), target clipping to [-1/(1-γ), 0], action L2,
   HER-style obs/goal/mu normalization (clip 5, `normalize`), random-action exploration (eps 0.3) +
   Gaussian noise 0.2, gradient clipping. **`lstm_rand_plain` switches all of them off** (Peng's plain
-  RDPG). Report which variant produced each number.
+  RDPG). Report which variant produced each number. Each one is measured separately by the tricks ablation below.
 - Models are saved as `model.pt` (torch dict with dims, cfg, nets, optimizers, normalizers); load with
   `RDPG.load`. `--init-from` works for fine-tuning.
 - Configs: an experiment that switches `algo.name` relative to its parent **replaces** the whole `algo`
   block (s2r/config.py). Profiles put algorithm-specific keys under `per_algo: {sb3: ..., rdpg: ...}`.
+
+## Tricks ablation (what each stabilizer brings to lstm_rand)
+
+`scripts/run_experiments.sh tricks` (Kaggle: "Tricks ablation" section of the notebook, `PROFILE=''`). Every
+config inherits `lstm_rand` (1M steps, `peng_all`, same hyper-parameters) and changes one thing. Every toggle was
+checked to switch off cleanly (1 critic, identity normalizers incl. mu, no random actions, actor at every update,
+no grad-clip call).
+
+| config | change | hypothesis |
+|---|---|---|
+| `lstm_rand_no_td3` | 1 critic, `target_noise` 0, `policy_delay` 1 | small effect: with clipped targets and sparse -1/0 rewards, Q overestimation is bounded; maybe faster takeoff (actor updated twice as often) |
+| `lstm_rand_no_norm` | `normalize: false` (obs, goal, mu raw) | **largest single effect expected**: raw features have very different scales (positions ~1, velocities ~0.01) and the raw mu fed to the critic contains `action_timestep_lambda` in [125, 1000] (and damping up to 20), which swamps the critic's feedforward input; HER papers find normalization essential |
+| `lstm_rand_no_randeps` | `random_eps` 0 (Gaussian 0.2 kept) | slower takeoff (less coverage of box contacts before the first successes), similar final success |
+| `lstm_rand_no_clipl2` | `clip_target: false`, `action_l2` 0 | Q drift / saturated tanh actions; possibly unstable late training, worse on peng_all |
+| `lstm_rand_no_gradclip` | `grad_clip: null` | ~no effect unless LSTM gradients explode (rare at T = 50 with Adam) |
+| `lstm_rand_plain` | all of the above off (Peng's plain RDPG) | expected to fail or learn much slower within 1M steps; partly because of the raw mu (above), not only the missing tricks |
+| `lstm_rand_plain_plus_norm` | plain + normalization only | tests whether normalization is the one indispensable trick (if ≈ `lstm_rand`, the rest is optional) |
+
+Leave-one-out misses redundant tricks (e.g. target clipping and TD3 both limit Q overestimation), hence `plain`
+and `plain_plus_norm`. Read results with learning speed and final success, at least 2 seeds per config:
+```bash
+.venv/bin/python scripts/plot.py curves runs/lstm_rand runs/lstm_rand_no_* runs/lstm_rand_plain* --domains nominal peng_all --out tricks_curves.png
+.venv/bin/python scripts/plot.py takeoff runs/lstm_rand runs/lstm_rand_no_* runs/lstm_rand_plain* --csv results/takeoff_tricks.csv
+.venv/bin/python -c "import pandas as pd, glob; pd.concat(map(pd.read_csv, sorted(glob.glob('results/tricks_s*.csv')))).drop_duplicates(['path', 'domain'], keep='last').to_csv('results/tricks.csv', index=False)"
+.venv/bin/python scripts/plot.py bars results/tricks.csv --out bars_tricks.png
+```
+(or rerun `evaluate.py` locally on all tricks runs `--out results/tricks.csv`; the reference `lstm_rand` from Table II
+can be added the same way). Kaggle time: ~`1e6/fps` + ~0.6 h of evaluation per run, 2 runs in parallel. The notebook
+splits the 8 configs (7 + optional `lstm_rand` reference) into sessions of `TRICKS_PER_SESSION` = 4 (2 waves, needs
+≲ 5.5 h/run) or 2, i.e. 2 (or 4) sessions per seed; the benchmark cell prints the plan.
 
 ## Conventions and invariants
 
@@ -232,3 +262,19 @@ Training is dominated by gradient updates, so a GPU helps a lot. The simulation 
 6. Optional, closer to Peng: joint-space position control instead of mocap.
 7. Evaluate all Table II runs on `drake_*` as a second, physics-different "real world".
 8. Later, real robot: keep the same `evaluate.py` protocol.
+
+### Tricks ablation and budget: first Kaggle results (2026-11-30/12-01, seed 0, `results/tricks_{a,b}.csv`, `results/lstm_diag.csv`)
+- **Every 1M-step LSTM run stayed at chance (~0.07)**: `lstm_rand` itself and all 7 ablations (no_td3, no_norm,
+  no_randeps, no_clipl2, no_gradclip, plain, plain_plus_norm), and also `lstm_norand` on nominal. The 1M ablation is
+  therefore uninformative: the reference does not learn either.
+- **`lstm_rand_long` (4M steps, 10 updates/collect, eval every 1e5) learns**: take-off ~2.6M, final (200 ep)
+  nominal 1.00, peng_all 0.94, real_A/B/C 1.00, **real_D 0.92** (FF no-rand pilot 0.29), real_E 0.32 (unmodelled
+  80 ms delay; FF no-rand 0.41). 4.1 h on a Kaggle T4 (~270 steps/s).
+- At equal update count (200k updates = 1M steps x 40 = 4M steps x 10) the 1M runs had not taken off, the long one
+  took off at ~130k updates: what was missing is **data** (lower replay ratio), as in Peng (~100M samples).
+  => LSTM budget: >= 4M steps with `updates_per_collect: 10`. Redo the tricks ablation with that budget.
+- **Reconciled with main (2026-12-01): it is the replay ratio, not data alone.** `lstm_rand_5M` (5M steps but
+  40 updates/collect, ~1M updates) never left chance, while `lstm_rand_long` (4M, 10 upd/collect) learned. And
+  `lstm_norand_ffcritic` (feedforward critic) learns at 40 upd/collect. So the *recurrent critic* fails at a high
+  update-to-data ratio (plausibly it memorizes replayed episodes through the history). Two fixes: 10 upd/collect
+  (Peng's architecture, preferred for the reproduction) or `recurrent_critic: false`.
