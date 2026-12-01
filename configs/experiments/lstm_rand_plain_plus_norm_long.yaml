@@ -1,0 +1,11 @@
+# lstm_rand_plain_plus_norm at the budget where lstm_rand learns (lstm_rand_long: 4M steps, 10 updates/collect, eval every 1e5).
+# Are the stabilizers needed? Compare with lstm_rand_long (all stabilizers on). At 1M / 40 upd/collect every
+# variant, including the reference, stayed at chance, so the 1M tricks ablation could not answer this.
+inherit: lstm_rand_plain_plus_norm.yaml
+name: lstm_rand_plain_plus_norm_long
+algo:
+  updates_per_collect: 10
+stages:
+  - {domain: peng_all, timesteps: 4e6}
+eval:
+  freq: 1e5
