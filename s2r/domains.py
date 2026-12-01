@@ -75,6 +75,15 @@ PARAMS: dict[str, dict[str, Any]] = {
     "action_delay": dict(nominal=0, size=1, dtype=int,
                          doc="actions are applied this many control steps late (not in Peng; "
                              "used as an *unmodelled* reality-gap effect in the pseudo-real targets)"),
+    # Contact parameters (branch drake-gap): what changes between MuJoCo and Drake. Appended last so that the
+    # first 25 entries of mu_to_vector keep their meaning. Ignored by the Drake env (its contact is fixed).
+    "contact_timeconst": dict(nominal=0.02, size=1, dtype=float,
+                              doc="MuJoCo solref time constant of the box and table geoms (FetchPush: 0.02 s). "
+                                  "Smaller = stiffer contact, closer to Drake's hydroelastic contact. Clipped to "
+                                  ">= 2 sim dt"),
+    "puck_com_height": dict(nominal=0.0, size=1, dtype=float,
+                            doc="offset (m) of the box centre of mass along z (box half-size 0.025). Higher = the "
+                                "box tips over more easily when pushed, as it does in Drake"),
 }
 
 

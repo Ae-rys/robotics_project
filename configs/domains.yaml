@@ -110,3 +110,11 @@ reach_real_B: {base: reach_real_A, set: {controller_gain: 0.3}}   # soft control
 reach_real_C: {base: reach_real_A, set: {action_delay: 1}}        # unmodelled 40 ms delay
 reach_real_D: {base: reach_real_A, set: {action_delay: 2}}        # unmodelled 80 ms delay
 reach_real_E: {base: reach_real_A, set: {obs_noise: 0.2}}         # 4x the training sensor noise
+
+# MuJoCo twins of drake_A..E (branch drake-gap): same parameters as the Drake targets (no table offset, nominal
+# puck damping), simulated in MuJoCo. Comparing X_twin with drake_X isolates the effect of the physics engine.
+mjtwin_A: {base: real_A, set: {table_height: null, puck_damping: null}}
+mjtwin_B: {base: real_B, set: {table_height: null, puck_damping: null}}
+mjtwin_C: {base: real_C, set: {table_height: null, puck_damping: null}}
+mjtwin_D: {base: real_D, set: {table_height: null, puck_damping: null}}
+mjtwin_E: {base: real_E, set: {table_height: null, puck_damping: null}}

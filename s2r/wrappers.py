@@ -70,6 +70,10 @@ class SimToRealWrapper(gym.Wrapper):
             geom_friction=m.geom_friction.copy(),
             body_pos=m.body_pos.copy(),
             eq_solref=m.eq_solref.copy(),
+            geom_solref=m.geom_solref.copy(),
+            body_ipos=m.body_ipos.copy(),
+            body_sameframe=m.body_sameframe.copy(),
+            body_simple=m.body_simple.copy(),
         )
         self._nominal_nsub = int(u.n_substeps)
         self._sim_dt = float(m.opt.timestep)
@@ -108,6 +112,10 @@ class SimToRealWrapper(gym.Wrapper):
         m.geom_friction[:] = nom["geom_friction"]
         m.body_pos[:] = nom["body_pos"]
         m.eq_solref[:] = nom["eq_solref"]
+        m.geom_solref[:] = nom["geom_solref"]
+        m.body_ipos[:] = nom["body_ipos"]
+        m.body_sameframe[:] = nom["body_sameframe"]
+        m.body_simple[:] = nom["body_simple"]
 
         lm = np.asarray(mu["link_mass"])
         m.body_mass[self._link_ids] *= lm
@@ -120,6 +128,16 @@ class SimToRealWrapper(gym.Wrapper):
             if self.friction_on_table:
                 m.geom_friction[self._table_geoms, 0] *= mu["puck_friction"]
             m.dof_damping[self._obj_dofs] = mu["puck_damping"]
+            if mu["puck_com_height"] != 0.0:
+                m.body_ipos[self._obj_body, 2] += mu["puck_com_height"]
+                # MuJoCo skips body_ipos for bodies flagged as "same frame"/"simple": clear the flags.
+                m.body_sameframe[self._obj_body] = 0
+                m.body_simple[self._obj_body] = 0
+        # Contact stiffness of the box and the table. Left untouched at the nominal value (the model's own solref).
+        if float(mu["contact_timeconst"]) != PARAMS["contact_timeconst"]["nominal"]:
+            cg = [self._obj_geom] if self._has_obj else []
+            m.geom_solref[np.r_[cg, self._table_geoms].astype(int), 0] = max(float(mu["contact_timeconst"]),
+                                                                          2 * self._sim_dt)
         m.body_pos[self._table_body, 2] += mu["table_height"]
         # Weld stiffness ~ 1/timeconst^2  =>  gain g scales timeconst by 1/sqrt(g).
         # MuJoCo needs timeconst >= 2*timestep for stability.
