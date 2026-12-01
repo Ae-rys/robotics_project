@@ -245,3 +245,14 @@ Training is dominated by gradient updates, so a GPU helps a lot. The simulation 
 6. Optional, closer to Peng: joint-space position control instead of mocap.
 7. Evaluate all Table II runs on `drake_*` as a second, physics-different "real world".
 8. Later, real robot: keep the same `evaluate.py` protocol.
+
+### Tricks ablation and budget: first Kaggle results (2026-11-30/12-01, seed 0, `results/tricks_{a,b}.csv`, `results/lstm_diag.csv`)
+- **Every 1M-step LSTM run stayed at chance (~0.07)**: `lstm_rand` itself and all 7 ablations (no_td3, no_norm,
+  no_randeps, no_clipl2, no_gradclip, plain, plain_plus_norm), and also `lstm_norand` on nominal. The 1M ablation is
+  therefore uninformative: the reference does not learn either.
+- **`lstm_rand_long` (4M steps, 10 updates/collect, eval every 1e5) learns**: take-off ~2.6M, final (200 ep)
+  nominal 1.00, peng_all 0.94, real_A/B/C 1.00, **real_D 0.92** (FF no-rand pilot 0.29), real_E 0.32 (unmodelled
+  80 ms delay; FF no-rand 0.41). 4.1 h on a Kaggle T4 (~270 steps/s).
+- At equal update count (200k updates = 1M steps x 40 = 4M steps x 10) the 1M runs had not taken off, the long one
+  took off at ~130k updates: what was missing is **data** (lower replay ratio), as in Peng (~100M samples).
+  => LSTM budget: >= 4M steps with `updates_per_collect: 10`. Redo the tricks ablation with that budget.
