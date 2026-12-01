@@ -58,6 +58,8 @@ class SimToRealWrapper(gym.Wrapper):
         self._table_body = name2id(mujoco.mjtObj.mjOBJ_BODY, "table0")
         # Push names no table geom, Slide calls it "table0": select the table geoms by body.
         self._table_geoms = np.flatnonzero(m.geom_bodyid == self._table_body)
+        self._finger_geoms = np.array([i for i in range(m.ngeom)
+                                       if "finger" in (mujoco.mj_id2name(m, mujoco.mjtObj.mjOBJ_GEOM, i) or "")], int)
         assert m.neq == 1, "expected exactly one equality constraint (the mocap weld)"
         assert min(self._link_ids.min(), self._table_body) >= 0 and len(self._table_geoms) > 0
         assert not self._has_obj or min(self._obj_geom, obj_jnt) >= 0
@@ -71,6 +73,8 @@ class SimToRealWrapper(gym.Wrapper):
             body_pos=m.body_pos.copy(),
             eq_solref=m.eq_solref.copy(),
             geom_solref=m.geom_solref.copy(),
+            geom_solimp=m.geom_solimp.copy(),
+            opt_cone=int(m.opt.cone),
             body_ipos=m.body_ipos.copy(),
             body_sameframe=m.body_sameframe.copy(),
             body_simple=m.body_simple.copy(),
@@ -113,6 +117,8 @@ class SimToRealWrapper(gym.Wrapper):
         m.body_pos[:] = nom["body_pos"]
         m.eq_solref[:] = nom["eq_solref"]
         m.geom_solref[:] = nom["geom_solref"]
+        m.geom_solimp[:] = nom["geom_solimp"]
+        m.opt.cone = nom["opt_cone"]
         m.body_ipos[:] = nom["body_ipos"]
         m.body_sameframe[:] = nom["body_sameframe"]
         m.body_simple[:] = nom["body_simple"]
@@ -133,11 +139,18 @@ class SimToRealWrapper(gym.Wrapper):
                 # MuJoCo skips body_ipos for bodies flagged as "same frame"/"simple": clear the flags.
                 m.body_sameframe[self._obj_body] = 0
                 m.body_simple[self._obj_body] = 0
-        # Contact stiffness of the box and the table. Left untouched at the nominal value (the model's own solref).
-        if float(mu["contact_timeconst"]) != PARAMS["contact_timeconst"]["nominal"]:
-            cg = [self._obj_geom] if self._has_obj else []
-            m.geom_solref[np.r_[cg, self._table_geoms].astype(int), 0] = max(float(mu["contact_timeconst"]),
-                                                                          2 * self._sim_dt)
+        # Contact model (branch drake-gap). Every branch is skipped at the nominal value, so the model is untouched.
+        h = float(mu["contact_hardness"])
+        if h != 0.0:
+            cg = np.r_[[self._obj_geom] if self._has_obj else [], self._table_geoms].astype(int)
+            tc0 = nom["geom_solref"][cg, 0]
+            m.geom_solref[cg, 0] = np.maximum(tc0 * (2 * self._sim_dt / tc0) ** h, 2 * self._sim_dt)
+            m.geom_solimp[cg, 0] = nom["geom_solimp"][cg, 0] + h * (0.99 - nom["geom_solimp"][cg, 0])
+            m.geom_solimp[cg, 1] = nom["geom_solimp"][cg, 1] + h * (0.999 - nom["geom_solimp"][cg, 1])
+        if int(mu["friction_cone"]) == 1:
+            m.opt.cone = mujoco.mjtCone.mjCONE_ELLIPTIC
+        if float(mu["finger_friction"]) != 1.0:
+            m.geom_friction[self._finger_geoms, 0] *= float(mu["finger_friction"])
         m.body_pos[self._table_body, 2] += mu["table_height"]
         # Weld stiffness ~ 1/timeconst^2  =>  gain g scales timeconst by 1/sqrt(g).
         # MuJoCo needs timeconst >= 2*timestep for stability.

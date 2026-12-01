@@ -118,3 +118,15 @@ mjtwin_B: {base: real_B, set: {table_height: null, puck_damping: null}}
 mjtwin_C: {base: real_C, set: {table_height: null, puck_damping: null}}
 mjtwin_D: {base: real_D, set: {table_height: null, puck_damping: null}}
 mjtwin_E: {base: real_E, set: {table_height: null, puck_damping: null}}
+
+# peng_all + the contact effects that separate MuJoCo from Drake (branch drake-gap; found with
+# scripts/drake_diag.py + a MuJoCo system-identification sweep). Use with env.friction_on_table: true, so that a
+# puck friction < 1 is effective as it is in Drake.
+peng_contact:
+  base: peng_all
+  set:
+    contact_hardness: {low: 0.0, high: 1.0}          # soft (FetchPush) .. hard box/table contact
+    friction_cone:    {low: 0, high: 1}               # pyramidal / elliptic, 50/50
+    finger_friction:  {low: 1.0, high: 3.0, log: true}
+# + randomized actuation delay of 0-2 control steps: real_E / drake_E are then *inside* the training distribution.
+peng_contact_delay: {base: peng_contact, set: {action_delay: {low: 0, high: 2}}}
