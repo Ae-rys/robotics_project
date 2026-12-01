@@ -131,4 +131,4 @@ python scripts/plot.py takeoff runs/lstm_norand runs/lstm_rand_long
 
 Data in this branch: `results/lstm_diag.csv`, `results/tricks_a.csv`, `results/tricks_b.csv`,
 `figures/curves_lstm_diag.png`, `figures/curves_tricks_{a,b}.png`, `figures/bars_tricks_{a,b}.png`.
-Trained models (`runs/`) are not in git. Ask for `runs/lstm_rand_long/seed0/model.pt` (~a few MB) if needed.
+Trained models (`runs/`) are not in git. Ask for `runs/lstm_rand_long/seed0/model.pt` (8.9 MB) if needed.
