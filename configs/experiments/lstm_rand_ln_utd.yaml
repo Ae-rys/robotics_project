@@ -1,7 +1,9 @@
-# lstm_rand_ln with a 2x higher update-to-data ratio (80 updates per 4 collected episodes instead of 40).
-# LayerNorm critics are what keeps high-UTD training stable in RLPD / DroQ / CrossQ. Same env-step budget,
-# ~2x the gradient compute.
+# Direct test of the recurrent-critic diagnosis on main: lstm_rand at 40 updates/collect never learns (1M and 5M
+# steps), at 10 it does (lstm_rand_long). Does LayerNorm in the critics (RLPD / DroQ / CrossQ) make the high
+# update-to-data ratio work? 40 updates/collect, 3M steps (~7-8 h on a Kaggle T4; 4M would not fit in 12 h).
 inherit: lstm_rand_ln.yaml
 name: lstm_rand_ln_utd
 algo:
-  updates_per_collect: 80
+  updates_per_collect: 40
+stages:
+  - {domain: peng_all, timesteps: 3e6}

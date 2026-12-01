@@ -41,11 +41,13 @@ import torch.nn as nn
 import torch.nn.functional as F
 
 from .config import as_number
-from .domains import mu_to_vector
+from .domains import mu_to_vector, resolve_domain, scale_domain
 
 DEFAULTS = dict(
     recurrent=True,            # False = feedforward policy/critic (same algorithm)
     omniscient_critic=True,    # give mu to the critic (Peng); False = critic without mu
+    recurrent_critic=True,     # Peng: LSTM critic. False = feedforward critic Q(s, g, a, mu) with an LSTM actor
+                               # (asymmetric actor-critic; mu makes the critic's input ~Markov)
     emb=128, hid=128, ff=128, head=[128, 128],   # Peng: 128 everywhere
     learning_rate=5e-4,        # Peng: Adam 5e-4 for both networks
     critic_lr=None,            # default: same as learning_rate
@@ -241,7 +243,8 @@ class RDPG:
                            aux_mu_dim=mu_dim if self.aux_coef > 0 else 0,
                            aux_hidden=[int(h) for h in (c["aux_mu_hidden"] or [])]).to(self.device)
         n_q = 2 if c["twin_critic"] else 1
-        self.critics = nn.ModuleList([Critic(o_dim, g_dim, a_dim, mu_in, **net, layer_norm=bool(c["layer_norm"]))
+        net_q = {**net, "recurrent": bool(c["recurrent"]) and bool(c["recurrent_critic"])}
+        self.critics = nn.ModuleList([Critic(o_dim, g_dim, a_dim, mu_in, **net_q, layer_norm=bool(c["layer_norm"]))
                                       for _ in range(n_q)]).to(self.device)
         self.actor_t = copy.deepcopy(self.actor).requires_grad_(False)
         self.critics_t = copy.deepcopy(self.critics).requires_grad_(False)
@@ -439,7 +442,7 @@ def train_rdpg(cfg: dict, run_dir: Path, device: str = "auto", init_from: str | 
     else:
         agent = RDPG(o_dim, g_dim, a_dim, mu_dim, T, thr, algo, device=device, seed=seed)
     c = agent.cfg
-    print(f"[rdpg] device={agent.device} recurrent={c['recurrent']} omniscient={c['omniscient_critic']} "
+    print(f"[rdpg] device={agent.device} recurrent={c['recurrent']} recurrent_critic={c['recurrent_critic']} omniscient={c['omniscient_critic']} "
           f"actor params={sum(p.numel() for p in agent.actor.parameters()):,}")
     buf = EpisodeBuffer(max(1, int(c["buffer_size"]) // T), T, o_dim, g_dim, a_dim, mu_dim, seed=seed)
     her_k = 1.0 - 1.0 / (1.0 + float(c["n_sampled_goal"]))
@@ -450,7 +453,7 @@ def train_rdpg(cfg: dict, run_dir: Path, device: str = "auto", init_from: str | 
     loss_keys = ["critic_loss", "actor_loss", "q_mean"] + (["aux_mu_loss"] if agent.aux_coef > 0 else [])
     prog_f = open(run_dir / "progress.csv", "w", newline="")
     prog = csv.DictWriter(prog_f, fieldnames=["timesteps", "episodes", "updates", "fps", "rollout_success",
-                                              *loss_keys, "stage"])
+                                              *loss_keys, "stage", "rand_scale"])
     prog.writeheader()
     # Automatic Domain Randomization (s2r/adr.py): optional, the stage domain gives the bounds.
     adr_cfg = dict(cfg.get("adr") or {})
@@ -462,7 +465,27 @@ def train_rdpg(cfg: dict, run_dir: Path, device: str = "auto", init_from: str | 
         steps = int(as_number(st["timesteps"]))
         stage = f"{i}:{st['domain'] if isinstance(st['domain'], str) else 'custom'}"
         print(f"== stage {i}: domain={st['domain']}  timesteps={steps}")
-        set_domain(env, st["domain"])
+        # Optional linear randomization curriculum: `ramp: [a0, a1]` scales the domain from a0 to a1 over
+        # `ramp_steps` (default: the whole stage), see domains.scale_domain. 0 = nominal, 1 = full domain.
+        full = resolve_domain(st["domain"]) if isinstance(st["domain"], str) else dict(st["domain"] or {})
+        ramp = st.get("ramp")
+        if ramp is not None and use_adr:
+            raise ValueError("a stage cannot use both a randomization ramp and ADR (two curricula on the same ranges)")
+        ramp_steps = int(as_number(st.get("ramp_steps", steps)))
+        ramp_every = int(as_number(st.get("ramp_every", 10000)))
+        stage_start = total
+
+        def scale_at(t):
+            if ramp is None:
+                return 1.0
+            a0, a1 = float(ramp[0]), float(ramp[1])
+            return a0 + (a1 - a0) * min(1.0, (t - stage_start) / max(1, ramp_steps))
+
+        scale = scale_at(total)
+        set_domain(env, scale_domain(full, scale))
+        next_ramp = total + ramp_every
+        if ramp is not None:
+            print(f"   randomization ramp {ramp[0]} -> {ramp[1]} over {ramp_steps} steps (update every {ramp_every})")
         obs = env.reset()  # so that the new domain applies from the first episode
         if use_adr:
             from .adr import ADR
@@ -505,16 +528,21 @@ def train_rdpg(cfg: dict, run_dir: Path, device: str = "auto", init_from: str | 
             if n_eps % (10 * len(o)) == 0 and logs:
                 row = dict(timesteps=total, episodes=n_eps, updates=agent.n_updates,
                            fps=round(total / (time.time() - t0)), rollout_success=round(np.mean(recent), 3),
-                           stage=stage)
+                           stage=stage, rand_scale=round(scale, 4))
                 for k in loss_keys:
                     vals = [d[k] for d in logs if k in d]
                     row[k] = round(float(np.mean(vals)), 4) if vals else ""
                 prog.writerow(row)
                 prog_f.flush()
                 logs = []
+            if ramp is not None and total >= next_ramp:  # takes effect at each env's next episode reset
+                next_ramp = total + ramp_every
+                scale = scale_at(total)
+                set_domain(env, scale_domain(full, scale))
             if total >= next_eval:
                 next_eval = total + eval_freq
                 evaluator.evaluate(agent, total, stage)
+                agent.save(run_dir / "model.pt")  # rolling checkpoint (no RNG use): a run killed by a time limit stays usable
         evaluator.evaluate(agent, total, stage)
         if len(stages) > 1:
             agent.save(run_dir / f"model_stage{i}.pt")

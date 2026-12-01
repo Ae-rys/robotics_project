@@ -1,0 +1,6 @@
+# Tricks ablation (leave-one-out): lstm_rand without TD-target clipping to [-1/(1-gamma), 0] and without the action L2 penalty.
+inherit: lstm_rand.yaml
+name: lstm_rand_no_clipl2
+algo:
+  clip_target: false
+  action_l2: 0

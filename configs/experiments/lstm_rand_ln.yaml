@@ -1,6 +1,6 @@
 # lstm_rand + LayerNorm in the critics (after every hidden Linear of the feedforward branch and the head).
-# Same update-to-data ratio as lstm_rand; see lstm_rand_ln_utd for 2x more updates.
-inherit: lstm_rand.yaml
+# Same budget as lstm_rand_long (4M steps, 10 updates/collect); see lstm_rand_ln_utd for the high-UTD test.
+inherit: lstm_rand_long.yaml
 name: lstm_rand_ln
 algo:
   layer_norm: true

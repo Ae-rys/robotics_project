@@ -1,0 +1,5 @@
+# Tricks ablation (add-one-in): Peng's plain RDPG (lstm_rand_plain) + input normalization only. Is it the one indispensable trick?
+inherit: lstm_rand_plain.yaml
+name: lstm_rand_plain_plus_norm
+algo:
+  normalize: true
