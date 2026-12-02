@@ -105,14 +105,14 @@ def fig_budget():
     df = pd.read_csv(DATA / "curves_nominal.csv")
     fig, ax = plt.subplots(figsize=(3.35, 1.75))
     style = {
-        "lstm_rand (1M, 40 upd/collect)": dict(color="#C62828", ls="-", lw=2.0, label="rand., 1M steps, 40 upd/collect (reuse ~320x)"),
-        "lstm_norand (1M, 40 upd/collect)": dict(color="#6A1B9A", ls="--", lw=1.6, label="no rand., 1M steps, 40 upd/collect"),
-        "lstm_rand_long (4M, 10 upd/collect)": dict(color=C["lstm_rand_long"], ls="-", lw=1.8, label="rand., 4M steps, 10 upd/collect (reuse ~80x)"),
+        "lstm_rand (1M, 40 upd/collect)": dict(color="#C62828", ls="-", lw=2.0, label="rand., 1M, 40 upd (reuse ~320x)"),
+        "lstm_norand (1M, 40 upd/collect)": dict(color="#6A1B9A", ls="--", lw=1.6, label="no rand., 1M, 40 upd"),
+        "lstm_rand_long (4M, 10 upd/collect)": dict(color=C["lstm_rand_long"], ls="-", lw=1.8, label="rand., 4M, 10 upd (reuse ~80x)"),
     }
     for run, st in style.items():
         d = df[df["run"] == run].sort_values("timesteps")
         ax.plot(d["timesteps"] / 1e6, d["success"], **st)
-    ax.annotate("1M-step runs:\nstuck at chance", xy=(0.6, 0.11), xytext=(0.35, 0.42), fontsize=7.5, color="#C62828",
+    ax.annotate("1M-step runs:\nstuck at chance", xy=(0.7, 0.11), xytext=(0.9, 0.30), fontsize=7.5, color="#C62828",
                 arrowprops=dict(arrowstyle="->", color="#C62828", lw=0.7))
     ax.axhline(0.07, color=C["ink2"], lw=0.6, ls="--")
     ax.text(4.02, 0.07, "chance", va="center", ha="left", fontsize=7, color=C["ink2"])
@@ -122,7 +122,7 @@ def fig_budget():
     ax.set_ylim(0, 1.03)
     ax.set_xlabel("env steps (M)")
     ax.set_ylabel("success (nominal)")
-    ax.legend(loc="upper center", bbox_to_anchor=(0.45, -0.3), frameon=False, handlelength=1.6, labelspacing=0.2, title="LSTM agent (recurrent critic), seed 0", title_fontsize=7.5)
+    ax.legend(loc="upper left", frameon=False, handlelength=1.5, labelspacing=0.15, fontsize=6.2, borderaxespad=0.1, title="steps, updates per collect", title_fontsize=6.4, alignment="left")
     save(fig, "fig_budget")
     plt.close(fig)
     print("fig_budget.pdf")

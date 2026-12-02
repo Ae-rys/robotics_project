@@ -100,8 +100,7 @@ without it). Also randomizing the \textbf{contact} effects found by system ident
 %  The two sides are measured, and the bottom row of the shorter side is stretched to the height of the
 %  taller one (so both end at the same line). The body is scaled down only if it is taller than the page.
 % =====================================================================================================
-\newsavebox{\colAbox}      % column 1 without box 5
-\newsavebox{\boxFiveBox}   % box 5
+\newsavebox{\colAbox}      % column 1
 \newsavebox{\topRbox}      % columns 2-3: row A + box 8
 \newsavebox{\rowCbox}      % columns 2-3: row C (boxes 9, 10)
 \newlength{\rowgap}\setlength{\rowgap}{3.5mm}
@@ -188,7 +187,7 @@ friction, as in Drake), \textbf{finger friction} $\times[1, 3]$.\par}
 \end{itemize}
 \end{pbox}
 
-\begin{pbox}[after skip=0pt]{4\quad What differs from Peng et al.}
+\begin{pbox}[after skip=0pt]{4\quad What differs from Peng et al., and compute}
 % reports/2026-12-01_differences_vs_peng.md, sections 1, 2, 4.2; Peng pp. 4-6
 {\small\setlength{\tabcolsep}{3pt}\renewcommand{\arraystretch}{1.05}
 \begin{tabularx}{\linewidth}{@{}l >{\raggedright\arraybackslash}p{21mm} >{\raggedright\arraybackslash}X@{}}
@@ -204,29 +203,21 @@ Batch & 128 episodes & 32 episodes \\
 Updates & $\sim$8,000 & 200k \\
 \textbf{Reuse/sample} & $\sim$1 & \textbf{$\sim$80} \\
 Real world & physical Fetch & Drake engine (box 7) \\
+Hardware & 100-core cluster & 1 T4 GPU (Kaggle) \\
+\textbf{Time/policy} & $\sim$8\,h & \textbf{4.1\,h} (4M steps) \\
 \bottomrule
-\end{tabularx}}
+\end{tabularx}}\par\vspace{1mm}
+% Peng p. 6; reports/2026-12-01_lstm_budget.md (2.3); reports/2026-12-02_contact_randomization_drake.md; CLAUDE.md
+{\small Kaggle: 12\,h sessions, $\sim$30 GPU-h/week, 2 runs per session ($\sim$270 steps/s each). The contact
+kernel ran 2 runs + all evaluations in 5.3\,h. A laptop CPU does $\sim$156 steps/s. Drake is $\sim$3$\times$
+slower than MuJoCo: evaluation only.\par}
 \end{pbox}
 
-\end{minipage}}
-
-% box 5 as a macro: #1 = extra tcolorbox keys (a fixed height when it is stretched)
-\newcommand{\boxFive}[1]{\begin{minipage}[t]{\colw}\vspace{0pt}
-\begin{pbox}[after skip=0pt, #1]{5\quad Training and compute}
-% Peng p. 6; reports/2026-12-01_lstm_budget.md (2.3); reports/2026-12-02_contact_randomization_drake.md (Files);
-% CLAUDE.md (Kaggle GPU workflow, Compute budget, Drake); "2 runs per session" = one per T4.
-\small
-\begin{itemize}
-  \item \textbf{Peng:} $\sim$8\,h per policy on a 100-core cluster.
-  \item \textbf{Ours, Kaggle:} T4 GPUs + 4 CPU cores, 12\,h sessions, $\sim$30 GPU-h/week, 2 runs per session.
-        4M steps take \textbf{4.1\,h} ($\sim$270 steps/s). The contact kernel ran 2 runs + evaluations in \textbf{5.3\,h}.
-  \item \textbf{Laptop} (no GPU): $\sim$156 steps/s. Drake is $\sim$3$\times$ slower than MuJoCo: evaluation only.
-\end{itemize}
-\end{pbox}
 \end{minipage}}
 
 % ----------------------------------------------------------------------------------------- COLUMNS 2-3
-\sbox{\topRbox}{\begin{minipage}[t]{\widew}\vspace{0pt}
+% #1 = strip image variant: empty (5 frames), _f4 (4 frames) or _f3 (3 frames): fewer frames = taller images
+\newcommand{\topR}[1]{\begin{minipage}[t]{\widew}\vspace{0pt}
 
 % ---------------- row A
 \begin{minipage}[t]{\colw}\vspace{0pt}
@@ -312,16 +303,16 @@ D: friction 3, E: 80\,ms delay).\par}
 % Film strips: results/drake_traj/*.npz (40-episode diagnostics) replayed in a MuJoCo mirror, poster/scripts/render_strips.py.
 % Episode 3 (drake_nominal), episode 0 (friction 3). Drake states are drawn by MuJoCo (same meshes).
 \begin{minipage}[t]{0.49\linewidth}\vspace{0pt}
-{\small\textbf{Drake, nominal (same episode, $t = 0$ to $50$).} Top: \textcolor{cBlue}{\textbf{LSTM, Peng ranges}}: the box tips and overshoots.
+{\small\textbf{Drake, nominal (same episode, from $t = 0$ to $50$).} Top: \textcolor{cBlue}{\textbf{LSTM, Peng ranges}}: the box tips and overshoots.
 Bottom: \textcolor{cOrange}{\textbf{LSTM + contact}}: it still tips, but finishes the push.\par}\vspace{1.2mm}
-\includegraphics[width=\linewidth]{strip_drake_nominal_rand.png}\par\vspace{1.5mm}
-\includegraphics[width=\linewidth]{strip_drake_nominal_contact.png}
+\includegraphics[width=\linewidth]{strip_drake_nominal_rand#1.png}\par\vspace{1.5mm}
+\includegraphics[width=\linewidth]{strip_drake_nominal_contact#1.png}
 \end{minipage}\hfill
 \begin{minipage}[t]{0.49\linewidth}\vspace{0pt}
 {\small\textbf{Friction 3, \textcolor{cOrange}{LSTM + contact} (same episode).} Top: MuJoCo twin, success. Bottom: Drake, the tipped
 box gets stuck under the fingers (\textbf{drake\_D unsolved}: 0.39).\par}\vspace{1.2mm}
-\includegraphics[width=\linewidth]{strip_mjtwin_D_contact.png}\par\vspace{1.5mm}
-\includegraphics[width=\linewidth]{strip_drake_D_contact.png}
+\includegraphics[width=\linewidth]{strip_mjtwin_D_contact#1.png}\par\vspace{1.5mm}
+\includegraphics[width=\linewidth]{strip_drake_D_contact#1.png}
 \end{minipage}
 \end{pbox}
 \end{minipage}}
@@ -335,9 +326,9 @@ box gets stuck under the fingers (\textbf{drake\_D unsolved}: 0.39).\par}\vspace
 \includegraphics[width=\linewidth]{fig_tasks.pdf}\par\vspace{1mm}
 \small
 \begin{itemize}
-  \item \textbf{Reach} (negative control, no object): $\geq$\,0.995 everywhere, 3 agents $\times$ 4 seeds. No gap to close, and randomization does not hurt.
-  \item \textbf{Push} (MuJoCo targets, LSTM 4M vs FF 1M): friction 3 (inside the ranges) 0.30 $\to$ \textbf{0.92}, but an 80\,ms delay, not randomized, is not helped (0.41 $\to$ 0.30).
-  \item \textbf{Slide} (friction-dominated), \emph{old budget} (2M steps, 40 upd/collect, 1 or 2 seeds): no rand.\ fails every target ($\le$\,0.09), randomized runs not converged ($\le$\,0.27).
+  \item \textbf{Reach} (control, no object): $\geq$\,0.995 everywhere (3 agents $\times$ 4 seeds). No gap, no harm.
+  \item \textbf{Push} (LSTM 4M vs FF 1M): friction 3, 0.30 $\to$ \textbf{0.92}. 80\,ms delay (not randomized): not helped.
+  \item \textbf{Slide} (friction-dominated, \emph{old} 2M budget, 1 or 2 seeds): no rand.\ $\le$\,0.09 on targets, rand.\ not converged.
 \end{itemize}
 \end{pbox}
 \end{minipage}%
@@ -347,24 +338,23 @@ box gets stuck under the fingers (\textbf{drake\_D unsolved}: 0.39).\par}\vspace
 % steps: git log; CLAUDE.md; reports/*.md (no dates on purpose)
 {\small\setlength{\tabcolsep}{2.5pt}
 \begin{tabularx}{\linewidth}{@{}>{\bfseries\color{cMain}}l >{\raggedright\arraybackslash}X@{}}
-1 & TQC pilots never learn $\to$ RDPG for every agent. \\
-2 & Training moved to Kaggle GPUs (scripts written on Windows fixed for Linux). \\
-3 & Every 1M-step LSTM run at chance, incl.\ 7 stabilizer ablations. \\
-4 & Replay-ratio diagnosis $\to$ the LSTM learns. \textcolor{cBad}{\textbf{Drake test fails.}} \\
-5 & System ID $\to$ contact randomization $\to$ \textcolor{cGood}{\textbf{Drake 0.81}}. \\
+1 & TQC never learns $\to$ RDPG for every agent. \\
+2 & Kaggle GPUs (Windows scripts fixed for Linux). \\
+3 & All 1M-step LSTM runs at chance (7 ablations too). \\
+4 & Replay-ratio fix $\to$ LSTM learns. \textcolor{cBad}{\textbf{Drake fails.}} \\
+5 & System ID $\to$ contact rand.\ $\to$ \textcolor{cGood}{\textbf{Drake 0.81}}. \\
 \end{tabularx}}\par\vspace{0.5mm}
 {\color{cMain}\rule{\linewidth}{0.5pt}}\par
 \textbf{Did not work}\par
 {\small\begin{itemize}
-  \item Recurrent critic at 40 upd/collect, even with 5M steps (so the 1M stabilizer ablation says nothing).
-  \item Action-delay randomization: Drake mean 0.71 vs 0.81 at this budget.
+  \item Recurrent critic at 40 upd/collect, even with 5M steps.
+  \item Action-delay randomization: Drake 0.71 vs 0.81.
   \item drake\_D (friction 3): 0.39, the tipped box jams.
 \end{itemize}}
 \textbf{Next}\par
 {\small\begin{itemize}
-  \item More seeds, and Peng's Table III (which randomized parameter matters) in Drake.
-  \item Command the joints directly, as Peng does, instead of moving the hand.
-  \item Other tasks: PickAndPlace (grasp and lift the box). Longer runs (10M steps) with less reuse.
+  \item More seeds. Peng's Table III (which parameter matters) in Drake.
+  \item Command the joints as Peng. PickAndPlace (grasp and lift).
   \item A real robot, with the same evaluation protocol.
 \end{itemize}}
 \end{pbox}
@@ -372,31 +362,36 @@ box gets stuck under the fingers (\textbf{drake\_D unsolved}: 0.39).\par}\vspace
 \end{minipage}}
 
 % ----------------------------------------------------------------------------------------- balance the two sides
-\sbox{\boxFiveBox}{\boxFive{}}
+% Spare height on the right goes first to bigger images in box 8 (4 or 3 frames per strip instead of 5, so each
+% frame is larger at the same width), then the bottom row of the shorter side is stretched to end on the same line.
+\newlength{\stripw}\setlength{\stripw}{\dimexpr(\widew-6.2mm)*49/100\relax}   % width of one strip in box 8
+\newlength{\extraF}\newlength{\extraT}
+\setlength{\extraF}{\dimexpr\stripw*252/1700\relax}   % 4 strips, 5 -> 4 frames (strip height 252 -> 315 px per 1700)
+\setlength{\extraT}{\dimexpr\stripw*672/1700\relax}   % 4 strips, 5 -> 3 frames (252 -> 420 px per 1700)
+\sbox{\topRbox}{\topR{}}
 \sbox{\rowCbox}{\rowC{equal height group=rowC}}
-\setlength{\hleft}{\dimexpr\ht\colAbox+\dp\colAbox+\rowgap+\ht\boxFiveBox+\dp\boxFiveBox\relax}
+\setlength{\hleft}{\dimexpr\ht\colAbox+\dp\colAbox\relax}
+\setlength{\hright}{\dimexpr\ht\topRbox+\dp\topRbox+\rowgap+\ht\rowCbox+\dp\rowCbox\relax}
+\ifdim\dimexpr\hleft-\hright\relax>\extraT
+  \sbox{\topRbox}{\topR{_f3}}%
+\else\ifdim\dimexpr\hleft-\hright\relax>\extraF
+  \sbox{\topRbox}{\topR{_f4}}%
+\fi\fi
 \setlength{\hright}{\dimexpr\ht\topRbox+\dp\topRbox+\rowgap+\ht\rowCbox+\dp\rowCbox\relax}
 \ifdim\hright<\hleft
-  % stretch boxes 9 and 10 down to the end of column 1
   \setlength{\stretchh}{\dimexpr\hleft-\ht\topRbox-\dp\topRbox-\rowgap\relax}
   \sbox{\rowCbox}{\rowC{height=\stretchh}}
-\else
-  % stretch box 5 down to the end of columns 2-3
-  \setlength{\stretchh}{\dimexpr\hright-\ht\colAbox-\dp\colAbox-\rowgap\relax}
-  \sbox{\boxFiveBox}{\boxFive{height=\stretchh}}
 \fi
 
 \sbox{\bodybox}{%
 \begin{minipage}[t]{\colw}\vspace{0pt}%
-\usebox{\colAbox}\par\nointerlineskip\vspace{\rowgap}%
-\usebox{\boxFiveBox}%
+\usebox{\colAbox}%
 \end{minipage}%
 \hspace{\colsep}%
 \begin{minipage}[t]{\widew}\vspace{0pt}%
 \usebox{\topRbox}\par\nointerlineskip\vspace{\rowgap}%
 \usebox{\rowCbox}%
 \end{minipage}}
-
 
 % =====================================================================================================
 %  FOOTER

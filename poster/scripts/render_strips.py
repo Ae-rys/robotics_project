@@ -27,7 +27,8 @@ from s2r.domains import ARM_JOINTS  # noqa: E402
 OUT = Path(sys.argv[1]) if len(sys.argv) > 1 else ROOT / "poster" / "figures"
 OUT.mkdir(parents=True, exist_ok=True)
 FONT_PATH = os.path.join(os.path.dirname(matplotlib.__file__), "mpl-data", "fonts", "ttf", "DejaVuSans-Bold.ttf")
-TIMES = [0, 12, 25, 37, 50]
+TIMES = [int(t) for t in os.environ.get("STRIP_T", "0,12,25,37,50").split(",")]
+SUFFIX = os.environ.get("STRIP_SUFFIX", "")   # e.g. _f3 for a 3-frame variant (taller per width)
 PX = 420          # rendered frame size (square), cropped below
 GAP = 6           # white gap between frames (px)
 
@@ -151,9 +152,9 @@ if __name__ == "__main__":
     if which in ("all", "strips"):
         EP_NOM = int(os.environ.get("EP_NOM", 3))   # drake_nominal: lstm_rand_long fails, lstm_contact succeeds
         EP_D = int(os.environ.get("EP_D", 0))       # friction 3: MuJoCo twin succeeds, Drake fails
-        strip(T / "lstm_rand_long_drake_nominal.npz", EP_NOM, OUT / "strip_drake_nominal_rand.png")
-        strip(T / "lstm_contact_drake_nominal.npz", EP_NOM, OUT / "strip_drake_nominal_contact.png")
-        strip(T / "lstm_contact_mjtwin_D.npz", EP_D, OUT / "strip_mjtwin_D_contact.png")
-        strip(T / "lstm_contact_drake_D.npz", EP_D, OUT / "strip_drake_D_contact.png")
+        strip(T / "lstm_rand_long_drake_nominal.npz", EP_NOM, OUT / f"strip_drake_nominal_rand{SUFFIX}.png")
+        strip(T / "lstm_contact_drake_nominal.npz", EP_NOM, OUT / f"strip_drake_nominal_contact{SUFFIX}.png")
+        strip(T / "lstm_contact_mjtwin_D.npz", EP_D, OUT / f"strip_mjtwin_D_contact{SUFFIX}.png")
+        strip(T / "lstm_contact_drake_D.npz", EP_D, OUT / f"strip_drake_D_contact{SUFFIX}.png")
     if which in ("all", "tasks"):
         task_frames(OUT / "tasks_frames.png")
