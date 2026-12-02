@@ -141,7 +141,7 @@ def load_drake():
     return df
 
 
-def fig_drake_bars():
+def fig_drake_bars(height=2.75, suffix=""):
     df = load_drake()
     doms = ["drake_nominal", "drake_A", "drake_B", "drake_C", "drake_D", "drake_E"]
     runs = [r for r in LABEL if r in set(df["run"])]
@@ -151,7 +151,7 @@ def fig_drake_bars():
     nseed = g["seed"].nunique()
     se = g.apply(lambda x: x["success"].std(ddof=1) / np.sqrt(len(x)) if len(x) > 1 else float(x["success_se"].iloc[0]))
     xlabels = ["nom.", "A", "B", "C", "D", "E", "mean"]
-    fig, ax = plt.subplots(figsize=(3.35, 2.75))
+    fig, ax = plt.subplots(figsize=(3.35, height))
     w = 0.8 / len(runs)
     x = np.arange(len(doms) + 1, dtype=float)
     x[-1] += 0.35
@@ -179,7 +179,7 @@ def fig_drake_bars():
     l.append("Peng: LSTM on the real robot (0.89)")
     ax.legend(h, l, loc="upper center", bbox_to_anchor=(0.5, -0.12), ncol=2, frameon=False, handlelength=1.4,
               columnspacing=0.8, labelspacing=0.25)
-    save(fig, "fig_drake_bars")
+    save(fig, "fig_drake_bars" + suffix)
     plt.close(fig)
     print("fig_drake_bars.pdf", runs)
 
@@ -234,4 +234,6 @@ if __name__ == "__main__":
         extract_curves()
     fig_budget()
     fig_drake_bars()
+    fig_drake_bars(3.5, "_t")    # taller variants: the poster picks the tallest that fits
+    fig_drake_bars(4.3, "_tt")
     fig_tasks()

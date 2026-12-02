@@ -8,7 +8,7 @@
 %  Results of runs still in progress are written \TBD (renders as a red "TBD"); the list is in README.md.
 % =====================================================================================================
 \documentclass[11pt]{article}
-\usepackage[a3paper, portrait, margin=9mm]{geometry}
+\usepackage[a3paper, portrait, hmargin=7mm, vmargin=8mm]{geometry}
 \usepackage[T1]{fontenc}
 \usepackage[utf8]{inputenc}
 \usepackage[scaled=0.95]{helvet}
@@ -51,12 +51,13 @@
 % ------------------------------------------------------------------------------------------ boxes
 \newtcolorbox{pbox}[2][]{enhanced, colback=white, colframe=cMain, coltitle=white, colbacktitle=cMain,
   fonttitle=\bfseries\large, title={#2}, boxrule=0.9pt, arc=2.5mm, left=2.2mm, right=2.2mm, top=1.8mm,
-  bottom=1.8mm, toptitle=0.9mm, bottomtitle=0.9mm, before skip=0pt, after skip=4mm, #1}
+  bottom=1.8mm, toptitle=0.9mm, bottomtitle=0.9mm, before skip=0pt, after skip=3.5mm, #1}
 
 % ------------------------------------------------------------------------------------------ layout
-\newlength{\colsep}\setlength{\colsep}{6mm}
-\newlength{\colw}\setlength{\colw}{\dimexpr(\textwidth-2\colsep)/3\relax}
-\newlength{\widew}\setlength{\widew}{\dimexpr2\colw+\colsep\relax}
+\newlength{\colsep}\setlength{\colsep}{5mm}
+\newlength{\colonew}\setlength{\colonew}{0.335\textwidth}                         % column 1 (setup, text-heavy)
+\newlength{\widew}\setlength{\widew}{\dimexpr\textwidth-\colonew-\colsep\relax}  % columns 2-3 (results)
+\newlength{\colw}\setlength{\colw}{\dimexpr(\widew-\colsep)/2\relax}             % one of columns 2-3
 \newlength{\availh}
 \newsavebox{\headbox}
 \newsavebox{\bodybox}
@@ -109,7 +110,7 @@ without it). Also randomizing the \textbf{contact} effects found by system ident
 \newlength{\stretchh}
 
 % ----------------------------------------------------------------------------------------- COLUMN 1
-\sbox{\colAbox}{\begin{minipage}[t]{\colw}\vspace{0pt}
+\sbox{\colAbox}{\begin{minipage}[t]{\colonew}\vspace{0pt}
 
 \begin{pbox}{1\quad Task and idea}
 \includegraphics[width=\linewidth]{tasks_frames.png}\par\vspace{1mm}
@@ -177,9 +178,9 @@ friction, as in Drake), \textbf{finger friction} $\times[1, 3]$.\par}
 \end{tikzpicture}\par\vspace{0.5mm}
 \raggedright\small
 \begin{itemize}
-  \item \textbf{Actor} (policy, $s$ state, $g$ goal, $a$ action): never sees $\mu$. Its LSTM memory $z_t$
+  \item \textbf{Actor} (policy, $s$ state, $g$ goal, $a$ action) never sees $\mu$: its LSTM memory $z_t$
         \hl{infers the dynamics} from past states and actions.
-  \item \textbf{Critic} (scores actions, training only): gets the \textcolor{cOrange}{\textbf{true $\mu$}} (``omniscient'').
+  \item \textbf{Critic} (training only) gets the \textcolor{cOrange}{\textbf{true $\mu$}} (``omniscient'').
   \item \textbf{HER} (`future', $k{=}0.8$): failed episodes are replayed with the reached position as goal.
         Adam $5{\cdot}10^{-4}$, batch 32 episodes. FF baselines: no LSTM.
   \item \textbf{Added stabilizers} (not in Peng): TD3 (twin critics, target smoothing, policy delay), input
@@ -202,22 +203,19 @@ Batch & 128 episodes & 32 episodes \\
 \textbf{Samples} & $\sim$100M & \textbf{4M} (25$\times$ fewer) \\
 Updates & $\sim$8,000 & 200k \\
 \textbf{Reuse/sample} & $\sim$1 & \textbf{$\sim$80} \\
-Real world & physical Fetch & Drake engine (box 7) \\
-Hardware & 100-core cluster & 1 T4 GPU (Kaggle) \\
+Real world & Fetch robot & Drake engine (box 7) \\
+Hardware & 100 CPU cores & 1 T4 GPU (Kaggle) \\
 \textbf{Time/policy} & $\sim$8\,h & \textbf{4.1\,h} (4M steps) \\
 \bottomrule
-\end{tabularx}}\par\vspace{1mm}
-% Peng p. 6; reports/2026-12-01_lstm_budget.md (2.3); reports/2026-12-02_contact_randomization_drake.md; CLAUDE.md
-{\small Kaggle: 12\,h sessions, $\sim$30 GPU-h/week, 2 runs per session ($\sim$270 steps/s each). The contact
-kernel ran 2 runs + all evaluations in 5.3\,h. A laptop CPU does $\sim$156 steps/s. Drake is $\sim$3$\times$
-slower than MuJoCo: evaluation only.\par}
+\end{tabularx}}
 \end{pbox}
 
 \end{minipage}}
 
 % ----------------------------------------------------------------------------------------- COLUMNS 2-3
 % #1 = strip image variant: empty (5 frames), _f4 (4 frames) or _f3 (3 frames): fewer frames = taller images
-\newcommand{\topR}[1]{\begin{minipage}[t]{\widew}\vspace{0pt}
+% #2 = bar chart variant: empty, _t or _tt (taller)
+\newcommand{\topR}[2]{\begin{minipage}[t]{\widew}\vspace{0pt}
 
 % ---------------- row A
 \begin{minipage}[t]{\colw}\vspace{0pt}
@@ -267,7 +265,7 @@ Pushed box & slides & \textbf{tips over} \\
 \par\vspace{\rowgap}
 % ---------------- row B (wide): results in Drake
 \begin{pbox}[after skip=0pt]{8\quad Results in Drake: our Table II, next to Peng's}
-\begin{minipage}[t]{0.555\linewidth}\vspace{0pt}
+\begin{minipage}[t]{0.535\linewidth}\vspace{0pt}
 % Peng: Table II (1710.06537v3.pdf, p. 7). Ours: results/contact_drake.csv, results/contact_mujoco.csv,
 % results/ff_norand_drake.csv (4 seeds, 100 ep), results/lstm_rand_long_drake.csv (200 episodes per domain, seed 0).
 % Drake mean = mean over drake_nominal, drake_A..E:
@@ -275,7 +273,7 @@ Pushed box & slides & \textbf{tips over} \\
 %   FF no rand.    per-seed means 0.645, 0.66, 0.568, 0.658 -> 0.633 +- 0.044; drake_nominal 0.855 +- 0.048
 %   MuJoCo nominal 1.00 (CLAUDE.md, Table II at 1M, 4 seeds)
 %   lstm_rand_long (0.865+1.0+0.70+0.36+0.255+0.315)/6 = 0.583
-{\small\setlength{\tabcolsep}{3.2pt}
+{\small\setlength{\tabcolsep}{2.6pt}
 \begin{tabular}{@{}l c c c c@{}}
 \toprule
  & \textbf{LSTM} & \textbf{FF} & \textbf{FF+Hist} & \textbf{FF no rand.} \\
@@ -297,8 +295,8 @@ Drake, mean (6) & 0.58 & & & \\
 Drake domains: nominal and A to E, fixed unseen dynamics (B: friction 0.15, C: friction 0.08 + 40\,ms delay,
 D: friction 3, E: 80\,ms delay).\par}
 \end{minipage}\hfill
-\begin{minipage}[t]{0.425\linewidth}\vspace{0pt}
-\includegraphics[width=\linewidth]{fig_drake_bars.pdf}
+\begin{minipage}[t]{0.45\linewidth}\vspace{0pt}
+\includegraphics[width=\linewidth]{fig_drake_bars#2.pdf}
 \end{minipage}\par\vspace{3mm}
 % Film strips: results/drake_traj/*.npz (40-episode diagnostics) replayed in a MuJoCo mirror, poster/scripts/render_strips.py.
 % Episode 3 (drake_nominal), episode 0 (friction 3). Drake states are drawn by MuJoCo (same meshes).
@@ -351,6 +349,11 @@ box gets stuck under the fingers (\textbf{drake\_D unsolved}: 0.39).\par}\vspace
   \item Action-delay randomization: Drake 0.71 vs 0.81.
   \item drake\_D (friction 3): 0.39, the tipped box jams.
 \end{itemize}}
+\textbf{Compute details}\par
+% Peng p. 6; reports/2026-12-01_lstm_budget.md (2.3); reports/2026-12-02_contact_randomization_drake.md; CLAUDE.md
+{\small Kaggle: 12\,h sessions, $\sim$30 GPU-h/week, 2 runs per session ($\sim$270 steps/s each). The contact kernel
+ran 2 runs + all evaluations in 5.3\,h. Laptop CPU: $\sim$156 steps/s. Drake is $\sim$3$\times$ slower than
+MuJoCo: evaluation only.\par}\vspace{0.8mm}
 \textbf{Next}\par
 {\small\begin{itemize}
   \item More seeds. Peng's Table III (which parameter matters) in Drake.
@@ -362,21 +365,20 @@ box gets stuck under the fingers (\textbf{drake\_D unsolved}: 0.39).\par}\vspace
 \end{minipage}}
 
 % ----------------------------------------------------------------------------------------- balance the two sides
-% Spare height on the right goes first to bigger images in box 8 (4 or 3 frames per strip instead of 5, so each
-% frame is larger at the same width), then the bottom row of the shorter side is stretched to end on the same line.
-\newlength{\stripw}\setlength{\stripw}{\dimexpr(\widew-6.2mm)*49/100\relax}   % width of one strip in box 8
-\newlength{\extraF}\newlength{\extraT}
-\setlength{\extraF}{\dimexpr\stripw*252/1700\relax}   % 4 strips, 5 -> 4 frames (strip height 252 -> 315 px per 1700)
-\setlength{\extraT}{\dimexpr\stripw*672/1700\relax}   % 4 strips, 5 -> 3 frames (252 -> 420 px per 1700)
-\sbox{\topRbox}{\topR{}}
+% Spare height on the right goes to box 8: bigger film strips (3 or 4 frames per strip instead of 5, so each frame
+% is larger at the same width), then a taller bar chart. The biggest combination that still fits next to column 1
+% is kept. Only what is left after that stretches boxes 9 and 10.
 \sbox{\rowCbox}{\rowC{equal height group=rowC}}
 \setlength{\hleft}{\dimexpr\ht\colAbox+\dp\colAbox\relax}
-\setlength{\hright}{\dimexpr\ht\topRbox+\dp\topRbox+\rowgap+\ht\rowCbox+\dp\rowCbox\relax}
-\ifdim\dimexpr\hleft-\hright\relax>\extraT
-  \sbox{\topRbox}{\topR{_f3}}%
-\else\ifdim\dimexpr\hleft-\hright\relax>\extraF
-  \sbox{\topRbox}{\topR{_f4}}%
-\fi\fi
+\newif\iffitfound \fitfoundfalse
+\newcommand{\tryfit}[2]{%
+  \iffitfound\else
+    \sbox{\topRbox}{\topR{#1}{#2}}%
+    \setlength{\hright}{\dimexpr\ht\topRbox+\dp\topRbox+\rowgap+\ht\rowCbox+\dp\rowCbox\relax}%
+    \ifdim\hright>\hleft\else\fitfoundtrue\fi
+  \fi}
+\tryfit{_f3}{_tt}\tryfit{_f3}{_t}\tryfit{_f3}{}\tryfit{_f4}{_t}\tryfit{_f4}{}\tryfit{}{_t}\tryfit{}{}
+\iffitfound\else\sbox{\topRbox}{\topR{}{}}\fi
 \setlength{\hright}{\dimexpr\ht\topRbox+\dp\topRbox+\rowgap+\ht\rowCbox+\dp\rowCbox\relax}
 \ifdim\hright<\hleft
   \setlength{\stretchh}{\dimexpr\hleft-\ht\topRbox-\dp\topRbox-\rowgap\relax}
@@ -384,7 +386,7 @@ box gets stuck under the fingers (\textbf{drake\_D unsolved}: 0.39).\par}\vspace
 \fi
 
 \sbox{\bodybox}{%
-\begin{minipage}[t]{\colw}\vspace{0pt}%
+\begin{minipage}[t]{\colonew}\vspace{0pt}%
 \usebox{\colAbox}%
 \end{minipage}%
 \hspace{\colsep}%
@@ -409,11 +411,11 @@ Our numbers: 200 evaluation episodes per domain, seed 0 unless stated.
 % =====================================================================================================
 \setlength{\availh}{\dimexpr\textheight-\ht\headbox-\dp\headbox-\ht\footbox-\dp\footbox-9mm\relax}
 \noindent\usebox{\headbox}\par\vspace{4mm}
-% Too tall by <= 6%: squeeze vertically only (keeps the full width, invisible at that ratio).
+% Too tall by <= 8%: squeeze vertically only (keeps the full width, invisible at that ratio).
 % Too tall by more: scale uniformly (the body gets narrower, so shorten a box instead).
 \noindent\makebox[\textwidth][c]{%
   \ifdim\dimexpr\ht\bodybox+\dp\bodybox\relax>\availh
-    \ifdim\dimexpr\ht\bodybox+\dp\bodybox\relax>1.06\availh
+    \ifdim\dimexpr\ht\bodybox+\dp\bodybox\relax>1.08\availh
       \resizebox*{!}{\availh}{\usebox{\bodybox}}%
     \else
       \resizebox*{\wd\bodybox}{\availh}{\usebox{\bodybox}}%
