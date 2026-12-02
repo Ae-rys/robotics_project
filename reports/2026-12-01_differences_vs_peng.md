@@ -9,8 +9,9 @@
   and compensate by **reusing each sample ~80 times instead of ~1 time**. At 320x reuse, the recurrent critic
   never learns. At 80x it does. Peng never meets this regime.
 - **We add stabilizers that Peng does not use** (TD3-style twin critics, input normalization, random-action
-  exploration, target/gradient clipping, action penalty). Whether they are needed is **not known yet**: the
-  test at the working budget is queued on Kaggle.
+  exploration, target/gradient clipping, action penalty), and **at our budget they are needed**. Peng's plain RDPG,
+  with or without input normalization, never left chance in 4M steps, while the same agent with the stabilizers
+  learned (section 3). We attribute this to our low-data, high-reuse regime, but did not test Peng's regime.
 - **Our "real world" is a second physics engine (Drake), and Peng's randomization does not cover it.** The
   randomized LSTM transfers no better to Drake than a policy trained without randomization (average 0.58 over the 6
   Drake domains). Adding the MuJoCo contact effects that differ in Drake to the randomization raises it to **0.81**
@@ -19,7 +20,7 @@
 Sources: Peng et al. 2018 (`articles/sim_to_real.pdf`, Sections IV-V, Tables I-III), our configs, and our runs up to
 2026-12-02 (see `reports/2026-12-01_lstm_budget.md`, `reports/2026-12-01_table2_and_lstm_critic.md`,
 `reports/2026-12-02_contact_randomization_drake.md`, and `reports/2026-12-01_drake_transfer.md` on branch `report`).
-Updated 2026-12-02 with the contact-randomization results.
+Updated 2026-12-02 with the contact-randomization results and the stabilizer test.
 
 ---
 
@@ -68,17 +69,40 @@ Every row below is on by default in our agent (`s2r/rdpg.py: DEFAULTS`) and abse
 | Action L2 penalty | keeps actions away from tanh saturation | HER baselines |
 | Gradient-norm clipping (10) | protects against LSTM gradient spikes | common practice |
 
-**Do we need them? Unknown.**
-- Your tricks ablation ran each variant at 1M steps / 40 updates per collect. At that budget nothing learned, the
-  reference included, so it cannot rank the stabilizers.
-- The test at the working budget is set up on Kaggle (commit `4522979`), next to `lstm_rand_long`:
-  - `lstm_rand_plain_long`: all stabilizers off (Peng's plain RDPG);
-  - `lstm_rand_plain_plus_norm_long`: only normalization.
-- Expected: normalization is the essential one. Without it, the critic receives raw mu, and the timestep rate λ
-  (125-1000) is two to three orders of magnitude larger than the other parameters (~1).
+**Do we need them? Yes, at our budget.** The 1M-step tricks ablation could not answer this, because nothing learned
+at 1M steps / 40 updates per collect, the reference included. The test was rerun at the budget where the LSTM learns
+(4M steps, 10 updates per collect, `peng_all`, seed 0, Kaggle T4, ~4.9 h each):
 
-If plain RDPG learns, the reproduction can use Peng's algorithm as published. Otherwise, the report must state
-which stabilizer is required.
+| Run | Stabilizers | Final nominal | `peng_all` | `real_D` | Take-off (nominal ≥ 0.5) |
+|---|---|---|---|---|---|
+| `lstm_rand_long` | all on | 1.00 | 0.945 | 0.915 | 2.6M |
+| `lstm_rand_plain_long` | none (Peng's plain RDPG) | 0.05 | 0.045 | 0.05 | never |
+| `lstm_rand_plain_plus_norm_long` | input normalization only | 0.065 | 0.055 | 0.06 | never |
+
+(Final evaluation: 200 episodes per domain. Take-off is read from the evaluations every 100k steps.)
+
+- **Neither variant ever left chance.** Every evaluation from 0 to 4M steps is at 0.04-0.08.
+- **They fail by not learning, not by diverging.** The critic's value estimates stay between about -5 and -21, well
+  inside the possible range [-50, 0], and the critic loss stays small (0.1-0.8).
+- **Normalization is not the one essential stabilizer**, contrary to what we expected. At least one of the others
+  matters: TD3's twin critics, target smoothing and policy delay; the 30% random actions; target clipping with the
+  action penalty; or gradient clipping. We did not test which. That would take leave-one-out runs at 4M steps, ~3
+  Kaggle sessions.
+
+**Interpretation, not tested.** Most of these stabilizers come from the HER reference code, which was designed for
+our regime: learning Fetch tasks from few samples with heavy reuse (section 4). The others are TD3's corrections of
+value overestimation. Repeatedly fitting the critic to its own targets on the same transitions plausibly makes its
+estimates less reliable, which twin critics, target smoothing and target clipping counteract. And with a sparse
+reward and a small budget, random actions help find the first successes. Peng, with ~100M samples each used about
+once, may not need any of this.
+
+**Wording for the final report:** "Peng's plain RDPG, with or without input normalization, did not learn within our
+4M-sample budget (1 seed each), whereas the same agent with the HER/TD3 stabilizers did. We attribute this to our
+low-data, high-reuse regime, for which these stabilizers were designed, but did not test Peng's regime or identify
+which stabilizer is essential."
+
+Caveats: one seed per variant, and the reference took off late (2.6M of 4M), so a later take-off of the plain variants
+cannot be excluded. No sign of one appears in their learning curves, though.
 
 ## 4. Training budget: samples, updates, batch and reuse
 
@@ -289,7 +313,8 @@ None of these is in Peng's randomized set, so `peng_all` cannot cover them.
 
 | Question | Run | Status |
 |---|---|---|
-| Are the stabilizers needed? | `lstm_rand_plain_long`, `lstm_rand_plain_plus_norm_long` (4M, 10 upd/collect) | ready on Kaggle |
+| Are the stabilizers needed? | `lstm_rand_plain_long`, `lstm_rand_plain_plus_norm_long` (4M, 10 upd/collect) | **done: yes**, both stay at chance (section 3) |
+| Which stabilizer is essential? | leave-one-out from `lstm_rand_long` at 4M (no_td3, no_randeps, no_clipl2, no_gradclip) | not planned (we keep all of them) |
 | Is the LSTM result robust? | `lstm_rand_long` seed 1 (and 2) | next session |
 | Table II at a shared budget | `ff_norand`, `ff_rand`, `ff_hist_rand` at 4M / 10 | to do |
 | Do bigger batches converge faster per hour? | `lstm_rand_long` with `batch_episodes: 128`, `updates_per_collect: 3` | proposed |
@@ -309,7 +334,8 @@ None of these is in Peng's randomized set, so `peng_all` cannot cover them.
 3. **Our compute limits** (section 4.5): 12 h Kaggle sessions without true resume, 4 CPU cores for simulation, a
    weekly GPU quota, and a laptop that overheats. They are why we stay at 4M samples. Learning-speed conclusions
    may not transfer to Peng's data-rich regime.
-4. Which stabilizers were on for each number (pending the plain-RDPG test).
+4. **The stabilizers are on for every reported number.** Without them (Peng's plain RDPG, with or without
+   normalization), the agent does not learn at our budget (section 3, 1 seed each).
 5. MuJoCo's max friction rule makes puck friction < 1 inactive unless `friction_on_table` is on (it is off in every
    run before `lstm_contact`). `real_D` difficulty in MuJoCo comes from table height x friction (see CLAUDE.md,
    Drake section).
