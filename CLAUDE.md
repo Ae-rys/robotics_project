@@ -187,6 +187,12 @@ Same pipeline, same RDPG hyper-parameters, only `env.id`, the budget and the dom
   0.25). drake_D has no table offset; it is hard because of friction itself (box tips over): friction 3 alone 0.56,
   drake_D 0.37 (100 ep, seed 12345). So the real_D "friction" target actually tests a table-height x friction
   interaction in MuJoCo.
+- **Contact randomization (branch drake-gap, 2026-12-02, `reports/2026-12-02_contact_randomization_drake.md`).**
+  `lstm_rand_long` (peng_all) does not transfer to Drake better than FF no-rand. Adding `contact_hardness`,
+  `friction_cone` and `finger_friction` to the randomization (`peng_contact`, config `lstm_contact`, 4M/10,
+  `friction_on_table`) gives, on Drake (200 ep), nominal 0.94, A 0.97, B 0.96, C 0.825, D 0.39, E 0.795, vs
+  lstm_rand_long 0.865, 1.0, 0.70, 0.36, 0.255, 0.315. The policy still tips the box but has learned to finish the
+  push anyway. drake_D is still unsolved. Adding action_delay (`lstm_contact_delay`) hurts at this budget.
 
 ## Recurrent agent (s2r/rdpg.py), design notes
 

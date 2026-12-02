@@ -42,7 +42,7 @@ def main():
     mir.mujoco_renderer.default_cam_config = dict(distance=a.cam_distance, azimuth=150.0, elevation=-40.0,
                                                   lookat=np.array([1.3, 0.75, 0.42]))
     mir.reset(seed=0)
-    data = [np.load(f, allow_pickle=True) for f in a.npz]
+    data = [dict(np.load(f, allow_pickle=True), label=Path(f).stem) for f in a.npz]
     W = a.size
 
     def frame(d, ep, t):
@@ -56,7 +56,7 @@ def main():
         im = Image.fromarray(mir.render()).resize((W, W))
         dr = ImageDraw.Draw(im)
         dr.rectangle([0, 0, W, 22], fill=(255, 255, 255))
-        dr.text((6, 5), f"{d['domain']}  ep {ep}  t={t}", fill=(25, 25, 25))
+        dr.text((6, 5), f"{d['label']}  ep {ep}  t={t}", fill=(25, 25, 25))
         if t == len(q) - 1:
             ok = d["success"][ep] > 0.5
             dr.rectangle([0, W - 26, W, W], fill=(0, 138, 23) if ok else (236, 70, 71))
@@ -72,7 +72,7 @@ def main():
     out.parent.mkdir(parents=True, exist_ok=True)
     imageio.mimsave(out, frames, duration=1000 / a.fps, loop=0)
     for d in data:
-        print(f"{str(d['domain']):14s} " + " ".join("ok" if d["success"][e] > 0.5 else "FAIL" for e in a.episodes))
+        print(f"{d['label']:32s} " + " ".join("ok" if d["success"][e] > 0.5 else "FAIL" for e in a.episodes))
     print(f"Saved {out}")
 
 
