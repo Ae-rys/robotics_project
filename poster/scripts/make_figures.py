@@ -105,13 +105,15 @@ def fig_budget():
     df = pd.read_csv(DATA / "curves_nominal.csv")
     fig, ax = plt.subplots(figsize=(3.35, 1.75))
     style = {
-        "lstm_rand (1M, 40 upd/collect)": dict(color=C["ink2"], ls="-", label="rand., 1M steps, 40 upd/collect (reuse ~320x)"),
-        "lstm_norand (1M, 40 upd/collect)": dict(color=C["ink2"], ls=":", label="no rand., 1M steps, 40 upd/collect"),
-        "lstm_rand_long (4M, 10 upd/collect)": dict(color=C["lstm_rand_long"], ls="-", label="rand., 4M steps, 10 upd/collect (reuse ~80x)"),
+        "lstm_rand (1M, 40 upd/collect)": dict(color="#C62828", ls="-", lw=2.0, label="rand., 1M steps, 40 upd/collect (reuse ~320x)"),
+        "lstm_norand (1M, 40 upd/collect)": dict(color="#6A1B9A", ls="--", lw=1.6, label="no rand., 1M steps, 40 upd/collect"),
+        "lstm_rand_long (4M, 10 upd/collect)": dict(color=C["lstm_rand_long"], ls="-", lw=1.8, label="rand., 4M steps, 10 upd/collect (reuse ~80x)"),
     }
     for run, st in style.items():
         d = df[df["run"] == run].sort_values("timesteps")
-        ax.plot(d["timesteps"] / 1e6, d["success"], lw=1.6, **st)
+        ax.plot(d["timesteps"] / 1e6, d["success"], **st)
+    ax.annotate("1M-step runs:\nstuck at chance", xy=(0.6, 0.11), xytext=(0.35, 0.42), fontsize=7.5, color="#C62828",
+                arrowprops=dict(arrowstyle="->", color="#C62828", lw=0.7))
     ax.axhline(0.07, color=C["ink2"], lw=0.6, ls="--")
     ax.text(4.02, 0.07, "chance", va="center", ha="left", fontsize=7, color=C["ink2"])
     ax.annotate("take-off\n~2.6M", xy=(2.6, 0.52), xytext=(3.0, 0.22), fontsize=7.5, color=C["ink"],
