@@ -1,0 +1,7 @@
+# Table II "FF" under the Drake-calibrated randomization: lstm_contact without memory (recurrent: false).
+# Same budget (4M steps, 10 updates/collect), domain (peng_contact) and friction_on_table as lstm_contact,
+# so FF and LSTM differ only in memory.
+inherit: lstm_contact.yaml
+name: ff_contact
+algo:
+  recurrent: false

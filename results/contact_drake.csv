@@ -1,0 +1,13 @@
+run,seed,path,domain,success,success_se,ret,final_dist,n
+lstm_contact,0,/kaggle/working/s2r_project/runs/lstm_contact/seed0,drake_nominal,0.94,0.016792855623746664,-16.945,0.04383177180296194,200
+lstm_contact,0,/kaggle/working/s2r_project/runs/lstm_contact/seed0,drake_A,0.97,0.012062338081814818,-15.97,0.02450995834075943,200
+lstm_contact,0,/kaggle/working/s2r_project/runs/lstm_contact/seed0,drake_B,0.96,0.01385640646055102,-15.91,0.028086267761781504,200
+lstm_contact,0,/kaggle/working/s2r_project/runs/lstm_contact/seed0,drake_C,0.825,0.02686773157525585,-28.19,0.044579843089508325,200
+lstm_contact,0,/kaggle/working/s2r_project/runs/lstm_contact/seed0,drake_D,0.39,0.03448912872196107,-38.83,0.11779406356944279,200
+lstm_contact,0,/kaggle/working/s2r_project/runs/lstm_contact/seed0,drake_E,0.795,0.028546015483776367,-29.125,0.04234168148816492,200
+lstm_contact_delay,0,/kaggle/working/s2r_project/runs/lstm_contact_delay/seed0,drake_nominal,0.71,0.03208582241426889,-25.265,0.06456422524460828,200
+lstm_contact_delay,0,/kaggle/working/s2r_project/runs/lstm_contact_delay/seed0,drake_A,0.86,0.02453568829277059,-22.74,0.044522800101648254,200
+lstm_contact_delay,0,/kaggle/working/s2r_project/runs/lstm_contact_delay/seed0,drake_B,0.81,0.027739863013360396,-23.89,0.05019236148485283,200
+lstm_contact_delay,0,/kaggle/working/s2r_project/runs/lstm_contact_delay/seed0,drake_C,0.76,0.030199337741082997,-29.22,0.060591420384689884,200
+lstm_contact_delay,0,/kaggle/working/s2r_project/runs/lstm_contact_delay/seed0,drake_D,0.34,0.03349626844888845,-39.655,0.12991604660404163,200
+lstm_contact_delay,0,/kaggle/working/s2r_project/runs/lstm_contact_delay/seed0,drake_E,0.79,0.02880104164782934,-28.85,0.05446078565473713,200

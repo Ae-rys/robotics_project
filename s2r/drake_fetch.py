@@ -14,6 +14,7 @@ Differences from the MuJoCo env, on purpose:
 
 from __future__ import annotations
 
+import os
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
@@ -140,7 +141,11 @@ def flat_mjcf(out_path: str | Path | None = None) -> Path:
 
     out_path = Path(out_path) if out_path else CACHE / "fetch_push_flat.xml"
     out_path.parent.mkdir(parents=True, exist_ok=True)
-    ET.ElementTree(push).write(out_path)
+    # Write to a private temp file, then rename (atomic): parallel evaluation workers rebuild this file at the
+    # same time, and a plain write let one worker parse it while another had just truncated it (empty document).
+    tmp = out_path.with_name(f"{out_path.name}.{os.getpid()}.tmp")
+    ET.ElementTree(push).write(tmp)
+    os.replace(tmp, out_path)
     return out_path
 
 

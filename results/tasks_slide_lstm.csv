@@ -1,0 +1,15 @@
+run,seed,path,domain,success,success_se,ret,final_dist,n
+slide_lstm_rand,0,/kaggle/working/s2r_project/runs/slide_lstm_rand/seed0,nominal,0.085,0.01971991379291502,-46.685,0.3307555991752879,200
+slide_lstm_rand,0,/kaggle/working/s2r_project/runs/slide_lstm_rand/seed0,slide_all,0.055,0.01612063894515351,-47.87,0.35404804601140355,200
+slide_lstm_rand,0,/kaggle/working/s2r_project/runs/slide_lstm_rand/seed0,slide_real_A,0.105,0.021676600286945368,-46.63,0.3003205909609625,200
+slide_lstm_rand,0,/kaggle/working/s2r_project/runs/slide_lstm_rand/seed0,slide_real_B,0.02,0.009899494936611663,-49.015,0.38221863955130814,200
+slide_lstm_rand,0,/kaggle/working/s2r_project/runs/slide_lstm_rand/seed0,slide_real_C,0.14,0.024535688292770592,-46.16,0.2938358535620651,200
+slide_lstm_rand,0,/kaggle/working/s2r_project/runs/slide_lstm_rand/seed0,slide_real_D,0.01,0.007035623639735144,-49.285,0.48598547010247684,200
+slide_lstm_rand,0,/kaggle/working/s2r_project/runs/slide_lstm_rand/seed0,slide_real_E,0.075,0.018624580532189173,-47.37,0.3140790908363078,200
+slide_lstm_rand,1,/kaggle/working/s2r_project/runs/slide_lstm_rand/seed1,nominal,0.06,0.016792855623746668,-47.445,0.34116400973369876,200
+slide_lstm_rand,1,/kaggle/working/s2r_project/runs/slide_lstm_rand/seed1,slide_all,0.05,0.015411035007422438,-47.945,0.3623932272318848,200
+slide_lstm_rand,1,/kaggle/working/s2r_project/runs/slide_lstm_rand/seed1,slide_real_A,0.095,0.020733427116615334,-46.39,0.32798211031011903,200
+slide_lstm_rand,1,/kaggle/working/s2r_project/runs/slide_lstm_rand/seed1,slide_real_B,0.01,0.007035623639735144,-48.82,0.4064293907538877,200
+slide_lstm_rand,1,/kaggle/working/s2r_project/runs/slide_lstm_rand/seed1,slide_real_C,0.14,0.024535688292770592,-45.56,0.31309326547998717,200
+slide_lstm_rand,1,/kaggle/working/s2r_project/runs/slide_lstm_rand/seed1,slide_real_D,0.0,0.0,-49.625,0.5132990548841947,200
+slide_lstm_rand,1,/kaggle/working/s2r_project/runs/slide_lstm_rand/seed1,slide_real_E,0.03,0.012062338081814818,-48.72,0.35020871593447195,200
