@@ -11,9 +11,15 @@
 - **We add stabilizers that Peng does not use** (TD3-style twin critics, input normalization, random-action
   exploration, target/gradient clipping, action penalty). Whether they are needed is **not known yet**: the
   test at the working budget is queued on Kaggle.
+- **Our "real world" is a second physics engine (Drake), and Peng's randomization does not cover it.** The
+  randomized LSTM transfers no better to Drake than a policy trained without randomization (average 0.58 over the 6
+  Drake domains). Adding the MuJoCo contact effects that differ in Drake to the randomization raises it to **0.81**
+  (section 6). This is Peng's own lesson: randomization helps for the effects it covers.
 
 Sources: Peng et al. 2018 (`articles/sim_to_real.pdf`, Sections IV-V, Tables I-III), our configs, and our runs up to
-2026-12-01 (see `reports/2026-12-01_lstm_budget.md` and `reports/2026-12-01_table2_and_lstm_critic.md`).
+2026-12-02 (see `reports/2026-12-01_lstm_budget.md`, `reports/2026-12-01_table2_and_lstm_critic.md`,
+`reports/2026-12-02_contact_randomization_drake.md`, and `reports/2026-12-01_drake_transfer.md` on branch `report`).
+Updated 2026-12-02 with the contact-randomization results.
 
 ---
 
@@ -30,7 +36,8 @@ Sources: Peng et al. 2018 (`articles/sim_to_real.pdf`, Sections IV-V, Tables I-I
 | Table height | [0.73, 0.77] m | offset in [-0.02, 0] m only | Raising the table makes the FetchPush gripper go through it |
 | **Randomized values** | **95** | **23** | Fewer per-link/per-joint values (FetchPush arm) |
 | Other ranges | link mass [0.25, 4]x, joint damping [0.2, 20]x, puck friction [0.1, 5], puck damping [0.01, 0.2] N s/m, controller gains [0.5, 2]x, timestep λ [125, 1000] s⁻¹, obs noise 5% of running std | same ranges (`configs/domains.yaml: peng_all`) | — |
-| Friction model | MuJoCo, combined as max(geom1, geom2) | same | Our table has friction 1, so **a puck friction < 1 has no effect**. The low half of the friction range does nothing, and so does the "slippery" target `real_B` |
+| Friction model | MuJoCo, combined as max(geom1, geom2) | same | Our table has friction 1, so **a puck friction < 1 has no effect** by default: the low half of the friction range does nothing, and so does the "slippery" target `real_B`. **Fixed** by `env.friction_on_table: true` (the same multiplier on the table), used from `lstm_contact` on; earlier runs, including `lstm_rand_long`, never saw a slippery box |
+| Contact model | MuJoCo soft contacts | same, plus (from `lstm_contact` on) randomized contact hardness, friction cone and finger friction (`peng_contact`, not in Peng) | Added to cover the main MuJoCo/Drake difference (section 6) |
 | **"Real world"** | physical Fetch robot | fixed unseen MuJoCo settings (`real_A`-`real_E`) and the same scene in **Drake**, a different physics engine (`drake_*`) | Milder gap than a real robot: no camera noise, no unmodelled actuators, same geometry |
 
 ## 2. Algorithm and architecture
@@ -206,7 +213,79 @@ are needed may not transfer to Peng's regime. Final success rates are easier to 
 - **The FF rows are not comparable yet.** They were trained at 1M steps and 320x reuse, the regime that also
   blocks learning under randomization. They need a rerun at 4M / 10 updates per collect.
 
-## 6. Open questions and planned runs
+## 6. Transfer to a second physics engine: Drake and contact randomization
+
+Peng's "real world" is a physical robot. Ours includes the same scene simulated by **Drake**, a different physics
+engine (`s2r/drake_fetch.py`). The Drake targets `drake_nominal` and `drake_A`-`E` use the same parameters as
+`real_A`-`E`, except table height and puck damping, which Drake does not support.
+
+### 6.1 What differs between the two engines
+
+| | MuJoCo (training) | Drake ("real world") |
+|---|---|---|
+| Contact | soft contacts | stiff hydroelastic contact (compliant box, rigid table and fingers) |
+| Box behaviour when pushed at friction ≈ 1 | slides | **tips over** (a cube pushed near mid-height is at the tipping limit) |
+| Friction of a pair (a, b) | max(a, b) | 2ab / (a + b) |
+| Control | mocap weld drives the hand | inverse kinematics + joint PD controller, tuned to match the weld in free space |
+| Gripper height at reset | 0.4136 m | 0.4205 m (floored 2 mm above the table) |
+
+None of these is in Peng's randomized set, so `peng_all` cannot cover them.
+
+### 6.2 Results (success, 200 episodes per domain, seed 0 for every model)
+
+| Drake domain | FF no-rand (1M) | `lstm_rand_long` (`peng_all`) | **`lstm_contact`** (`peng_contact`) | `lstm_contact_delay` |
+|---|---|---|---|---|
+| drake_nominal | 0.850 | 0.865 | **0.940** | 0.710 |
+| drake_A | 0.995 | 1.000 | 0.970 | 0.860 |
+| drake_B (friction 0.15) | 0.665 | 0.700 | **0.960** | 0.810 |
+| drake_C (friction 0.08, 1-step delay) | 0.320 | 0.360 | **0.825** | 0.760 |
+| drake_D (friction 3) | 0.425 | 0.255 | 0.390 | 0.340 |
+| drake_E (80 ms delay) | 0.430 | 0.315 | **0.795** | 0.790 |
+| **Average** | 0.61 | 0.58 | **0.81** | 0.71 |
+
+`lstm_contact` is `lstm_rand_long` (same architecture and budget: 4M steps, 10 updates per collect) trained on
+`peng_contact`:
+- `peng_all` plus contact hardness, friction cone and finger friction;
+- with `friction_on_table: true`.
+
+`lstm_contact_delay` additionally randomizes an action delay of 0-2 steps.
+
+### 6.3 What it shows
+
+1. **Peng's randomization alone does not transfer to Drake.** In MuJoCo, `lstm_rand_long` closes the `real_D` gap
+   (0.92 vs 0.30 for FF no-rand). In Drake, it does no better than FF no-rand (0.58 vs 0.61 on average), and worse on
+   drake_D. The Drake gap is a different contact model, not a parameter shift inside `peng_all`.
+2. **Making the training cover what Drake changes closes most of the gap** (0.58 → 0.81 on average). The changes
+   are friction that really acts below 1, harder contacts, the friction cone and finger friction. This is the
+   system-identification → extended-randomization loop, and it confirms Peng's point: randomization helps for the
+   effects it covers.
+3. **Attribution within that package is partial.** Two changes were made together:
+   - The friction fix matters on the slippery targets (drake_A/B/C/E, friction ≤ 0.5). There, `lstm_rand_long` had
+     never seen low friction.
+   - The clean evidence for the contact parameters is **drake_nominal** (friction 1, unaffected by the friction
+     fix): 0.865 → 0.94.
+   - The behaviour also changes. The new policy still tips the box in ~95% of drake_nominal episodes, but it
+     learned to push a tipped box to the goal, because hard contacts now make the box tip in MuJoCo too.
+4. **drake_D (friction 3) is still unsolved** (0.39). The tipped box gets stuck under the fingers. One remaining
+   mismatch: in Drake, the finger-box friction follows the puck friction (2ab/(a+b): ≈ 1.5 at puck friction 3, ≈ 0.26
+   at 0.15). In MuJoCo it stays at max(puck, finger), and `finger_friction` only *raises* it.
+5. **More randomization is not free at our budget.** Adding action delay (`lstm_contact_delay`) helps only on the
+   delayed targets and loses elsewhere. With 4M steps, the larger domain is harder to learn (training success ≈ 0.46
+   vs ≈ 0.62).
+
+### 6.4 Comparison with Peng, and what to state
+
+- **Peng's ranges were apparently enough for his real robot** (LSTM 0.89). Our Drake gap was not covered until we
+  added effects outside Peng's set. A second engine is in that sense a harsher test of "which effects are
+  randomized" than his robot was.
+- **Drake is no longer a blind test after this loop.** The contact parameters were chosen by looking at how policies
+  fail in Drake. That is legitimate system identification, close to how Peng compared simulated and real
+  trajectories (his Fig. 5). But numbers after the loop measure *calibrated* transfer. Zero-shot transfer is the
+  `lstm_rand_long` column.
+- **The two Drake models compared here are one seed each.** A second seed of `lstm_contact` is the first
+  confirmation to run.
+
+## 7. Open questions and planned runs
 
 | Question | Run | Status |
 |---|---|---|
@@ -217,9 +296,12 @@ are needed may not transfer to Peng's regime. Final success rates are easier to 
 | How fast is training when simulation-bound? | throughput benchmark at 2 and 4 updates/collect | proposed (~15 min) |
 | Does more data with less reuse help? | 10M steps, 4 updates/collect (reuse 32x) | after the benchmark |
 | Table III (which randomization matters) | `ablation_*` at 4M / 10 | after the above |
-| Second physics engine | evaluate all policies on `drake_*` | started once, stopped (laptop heat) |
+| Second physics engine | evaluate all policies on `drake_*` | done for `lstm_rand_long`, `lstm_contact(_delay)` and FF no-rand (section 6); Table II models still to do |
+| Is the contact result robust? | `lstm_contact` seed 1 | to do |
+| Which part of the contact package matters? | `lstm_rand_long` + `friction_on_table` only, on Drake | optional (only needed for an ablation claim) |
+| drake_D (friction 3) | MuJoCo finger-box friction following Drake's 2ab/(a+b) rule, or `finger_friction` < 1 | idea |
 
-## 7. Points to state in the final report
+## 8. Points to state in the final report
 
 1. Cartesian mocap control, 50-step episodes, 5 cm threshold, 23 randomized values, a simulated "real world".
 2. **25x fewer samples than Peng, compensated by ~80x data reuse.** At higher reuse (320x), Peng's recurrent
@@ -228,5 +310,9 @@ are needed may not transfer to Peng's regime. Final success rates are easier to 
    weekly GPU quota, and a laptop that overheats. They are why we stay at 4M samples. Learning-speed conclusions
    may not transfer to Peng's data-rich regime.
 4. Which stabilizers were on for each number (pending the plain-RDPG test).
-5. MuJoCo's max friction rule makes puck friction < 1 inactive; `real_D` difficulty in MuJoCo comes from table
-   height x friction (see CLAUDE.md, Drake section).
+5. MuJoCo's max friction rule makes puck friction < 1 inactive unless `friction_on_table` is on (it is off in every
+   run before `lstm_contact`). `real_D` difficulty in MuJoCo comes from table height x friction (see CLAUDE.md,
+   Drake section).
+6. **Second-engine transfer** (section 6): Peng's randomization does not cover the MuJoCo → Drake gap (0.58 average).
+   Randomizing the contact effects that differ brings it to 0.81, at the cost of Drake no longer being a blind test.
+   drake_D stays unsolved.
