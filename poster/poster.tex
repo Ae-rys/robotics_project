@@ -1,0 +1,371 @@
+% =====================================================================================================
+%  Poster (A3 portrait): reproduction of Peng, Andrychowicz, Zaremba, Abbeel (ICRA 2018),
+%  "Sim-to-Real Transfer of Robotic Control with Dynamics Randomization", on MuJoCo FetchPush,
+%  with the Drake physics engine as the "real world".
+%
+%  Compile: pdflatex poster.tex, twice (the tcolorbox equal-height groups use the .aux file). See README.md.
+%  Every number comes from results/*.csv, reports/*.md, CLAUDE.md or the paper (sources in % comments).
+%  Results of runs still in progress are written \TBD (renders as a red "TBD"); the list is in README.md.
+% =====================================================================================================
+\documentclass[11pt]{article}
+\usepackage[a3paper, portrait, margin=9mm]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage[scaled=0.95]{helvet}
+\renewcommand{\familydefault}{\sfdefault}
+\usepackage{amsmath, amssymb}
+\usepackage{graphicx}
+\usepackage{xcolor}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{array}
+\usepackage{enumitem}
+\usepackage[skins]{tcolorbox}
+\usepackage{tikz}
+\usetikzlibrary{positioning, arrows.meta, calc}
+
+\graphicspath{{figures/}}
+\pagestyle{empty}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{0pt}
+
+% ------------------------------------------------------------------------------------------ colours
+\definecolor{cMain}{HTML}{1B3A5C}     % titles, frames
+\definecolor{cBlue}{HTML}{257DE0}     % LSTM, Peng's ranges only     (same colour as in the plots)
+\definecolor{cOrange}{HTML}{F47230}   % LSTM, Peng + contact ranges  (same colour as in the plots)
+\definecolor{cActor}{HTML}{C62828}
+\definecolor{cCritic}{HTML}{6A1B9A}
+\definecolor{cGood}{HTML}{008A17}
+\definecolor{cBad}{HTML}{C62828}
+\definecolor{cInk2}{HTML}{555555}
+
+% ------------------------------------------------------------------------------------------ macros
+\newcommand{\TBD}{\textcolor{red}{\textbf{TBD}}}             % result of a run still in progress
+\newcommand{\run}[1]{\texttt{#1}}                              % run / config name
+\newcommand{\pe}[2]{#1{\scriptsize\,$\pm$\,#2}}                % Peng's mean +- std, compact
+\newcommand{\hl}[1]{\textbf{\textcolor{cMain}{#1}}}
+
+\setlist[itemize]{leftmargin=1.05em, itemsep=1.2pt, topsep=1.5pt, parsep=0pt, partopsep=0pt,
+  label={\textcolor{cMain}{\small$\blacktriangleright$}}}
+
+% ------------------------------------------------------------------------------------------ boxes
+\newtcolorbox{pbox}[2][]{enhanced, colback=white, colframe=cMain, coltitle=white, colbacktitle=cMain,
+  fonttitle=\bfseries\large, title={#2}, boxrule=0.9pt, arc=2.5mm, left=2.2mm, right=2.2mm, top=1.8mm,
+  bottom=1.8mm, toptitle=0.9mm, bottomtitle=0.9mm, before skip=0pt, after skip=4mm, #1}
+
+% ------------------------------------------------------------------------------------------ layout
+\newlength{\colsep}\setlength{\colsep}{6mm}
+\newlength{\colw}\setlength{\colw}{\dimexpr(\textwidth-2\colsep)/3\relax}
+\newlength{\widew}\setlength{\widew}{\dimexpr2\colw+\colsep\relax}
+\newlength{\availh}
+\newsavebox{\headbox}
+\newsavebox{\bodybox}
+\newsavebox{\footbox}
+
+\tikzset{
+  nb/.style={draw, rounded corners=1.5pt, align=center, inner sep=2pt, minimum height=6.5mm, font=\footnotesize},
+  ar/.style={-{Stealth[length=1.8mm]}, semithick},
+  st/.style={draw, rounded corners=2pt, align=left, inner sep=2.2pt, text width=36mm, font=\footnotesize, fill=white},
+}
+
+\begin{document}
+
+% =====================================================================================================
+%  HEADER
+% =====================================================================================================
+\sbox{\headbox}{\begin{minipage}{\textwidth}
+\begin{tcolorbox}[enhanced, colback=cMain, colframe=cMain, arc=3mm, boxrule=0pt,
+  left=5mm, right=5mm, top=3mm, bottom=3mm, before skip=0pt, after skip=0pt]
+\color{white}
+{\fontsize{26}{31}\selectfont\bfseries Sim-to-``Real'' Transfer with Dynamics Randomization\par}
+\vspace{1.5mm}
+{\LARGE Reproducing Peng et al.\ (2018) on FetchPush, with the Drake engine as the real world\par}
+\vspace{2mm}
+{\Large\bfseries Lenny Provot \quad\textbullet\quad Est\'eban Collas\par}
+{\large Master MVA, ENS Paris-Saclay \textendash{} Robotics project, December 2026\par}
+\vspace{2.5mm}
+\begin{tcolorbox}[colback=white, colframe=white, arc=2mm, boxrule=0pt, left=3mm, right=3mm, top=1.5mm, bottom=1.5mm,
+  before skip=0pt, after skip=0pt]
+\color{black}\large
+\textbf{Take-home.} Peng's recipe (LSTM policy, omniscient critic, RDPG + HER, dynamics randomization) learns FetchPush
+with \textbf{25$\times$ fewer samples}, but only at a \textbf{low replay ratio} and with \textbf{added stabilizers}.
+In another physics engine (Drake), Peng's randomization alone does \textbf{not} transfer (mean success 0.58, vs 0.63 for a policy trained
+without it). Also randomizing the \textbf{contact} effects found by system identification raises it to \textbf{0.81}.
+\end{tcolorbox}
+\end{tcolorbox}
+\end{minipage}}
+
+% =====================================================================================================
+%  BODY: column 1 (setup) | columns 2-3 (results)
+% =====================================================================================================
+\sbox{\bodybox}{%
+% ----------------------------------------------------------------------------------------- COLUMN 1
+\begin{minipage}[t]{\colw}\vspace{0pt}
+
+\begin{pbox}{1\quad Task and idea}
+\includegraphics[width=\linewidth]{tasks_frames.png}\par\vspace{1.5mm}
+Push the box to the goal (red); success = within 5\,cm at the last of 50 steps (sparse reward).
+Train \textbf{only in simulation}, with new random dynamics $\mu$ every episode; test on \textbf{unseen}
+dynamics: the ``real world''.
+\end{pbox}
+
+\begin{pbox}{2\quad Dynamics randomization}
+% Peng Table I (1710.06537v3.pdf, p. 5); ours: configs/domains.yaml (peng_all, peng_contact)
+{\small\setlength{\tabcolsep}{3pt}
+\begin{tabularx}{\linewidth}{@{}X l l@{}}
+\toprule
+Parameter & Peng (Table I) & Ours \\
+\midrule
+Link mass & $\times[0.25, 4]$ & same \\
+Joint damping & $\times[0.2, 20]$ & same \\
+Puck mass & $[0.1, 0.4]$\,kg & $\times[0.5, 2]$ of 2\,kg \\
+Puck friction & $[0.1, 5]$ & same \\
+Puck damping & $[0.01, 0.2]$\,N\,s/m & same \\
+Table height & $[0.73, 0.77]$\,m & $[-2, 0]$\,cm offset \\
+Controller gain & $\times[0.5, 2]$ & same (weld) \\
+Timestep $\lambda$ & $[125, 1000]$\,s$^{-1}$ & same \\
+Obs.\ noise & 5\% of running std & same \\
+\midrule
+\textcolor{cOrange}{\textbf{Contact}} & \textendash & \textcolor{cOrange}{\textbf{3 params, box 7}} \\
+\bottomrule
+\end{tabularx}}\par\vspace{1mm}
+{\small 95 randomized values in Peng, 23 in ours. $\Delta t = 0.04\,\mathrm{s} + \mathrm{Exp}(\lambda)$, redrawn every step.
+\textcolor{cOrange}{Contact}: hardness U[0,\,1], friction cone (pyramidal/elliptic), finger friction $\times[1, 3]$.\par}
+\end{pbox}
+
+\begin{pbox}{3\quad Agent: RDPG + HER}
+\centering
+\begin{tikzpicture}[node distance=1.6mm and 3mm]
+  % ---- actor (Peng Fig. 4)
+  \node[nb, fill=cActor!8, text width=15mm] (a1) {$s_t,\ a_{t-1}$};
+  \node[nb, fill=cActor!8, text width=15mm, below=of a1] (a2) {$s_t,\ g$};
+  \node[nb, fill=cActor!25, text width=11mm, right=of a1] (al) {LSTM 128};
+  \node[nb, text width=11mm, right=of a2] (af) {FC 128};
+  \node[nb, text width=14mm, anchor=west] (ah) at ($(al.east)!0.5!(af.east)+(4mm,0)$) {2$\times$FC 128};
+  \node[nb, fill=cActor!25, right=2.5mm of ah] (ao) {$\tanh$\\$a_t$};
+  \draw[ar] (a1)--(al); \draw[ar] (a2)--(af);
+  \draw[ar] (al.east)--node[above, font=\scriptsize]{$z_t$}(ah.north west);
+  \draw[ar] (af.east)--(ah.south west); \draw[ar] (ah)--(ao);
+  \node[rotate=90, anchor=south, font=\small\bfseries, text=cActor] at ($(a1.west)!0.5!(a2.west)+(-0.5mm,0)$) {Actor};
+  % ---- critic
+  \node[nb, fill=cCritic!8, text width=15mm, below=4mm of a2] (c1) {$s_t,\ a_{t-1}$};
+  \node[nb, fill=cCritic!8, text width=15mm, below=of c1] (c2) {$s_t, g, a_t, \textcolor{cOrange}{\boldsymbol{\mu}}$};
+  \node[nb, fill=cCritic!25, text width=11mm, right=of c1] (cl) {LSTM 128};
+  \node[nb, text width=11mm, right=of c2] (cf) {FC 128};
+  \node[nb, text width=14mm, anchor=west] (ch) at ($(cl.east)!0.5!(cf.east)+(4mm,0)$) {2$\times$FC 128};
+  \node[nb, fill=cCritic!25, right=2.5mm of ch] (co) {$Q$};
+  \draw[ar] (c1)--(cl); \draw[ar] (c2)--(cf);
+  \draw[ar] (cl.east)--(ch.north west); \draw[ar] (cf.east)--(ch.south west); \draw[ar] (ch)--(co);
+  \node[rotate=90, anchor=south, font=\small\bfseries, text=cCritic] at ($(c1.west)!0.5!(c2.west)+(-0.5mm,0)$) {Critic};
+\end{tikzpicture}\par\vspace{0.5mm}
+\raggedright\small
+\begin{itemize}
+  \item The actor must \hl{infer the dynamics} from its history (memory $z_t$). The critic gets the
+        \textcolor{cOrange}{\textbf{true $\mu$}} (training only).
+  \item HER (`future', $k{=}0.8$), Adam $5{\cdot}10^{-4}$, batch 32 episodes. FF baselines: same agent, no LSTM.
+  \item \textbf{Added stabilizers} (not in Peng): TD3 twin critics, target smoothing, policy delay; input
+        normalization; 30\% random actions; target clipping, action L2; gradient clipping.
+\end{itemize}
+\end{pbox}
+
+\begin{pbox}{4\quad What differs from Peng et al.}
+% reports/2026-12-01_differences_vs_peng.md, sections 1, 2, 4.2; Peng pp. 4-6
+{\small\setlength{\tabcolsep}{3pt}\renewcommand{\arraystretch}{1.05}
+\begin{tabularx}{\linewidth}{@{}l >{\raggedright\arraybackslash}p{23mm} >{\raggedright\arraybackslash}X@{}}
+\toprule
+ & Peng 2018 & Ours \\
+\midrule
+Action & 7-D joint targets & 4-D Cartesian (mocap weld) \\
+Episode & 100 steps, 7\,cm & 50 steps, 5\,cm \\
+Algorithm & RDPG + HER & + stabilizers (needed, box 6) \\
+Batch & 128 episodes & 32 episodes \\
+\textbf{Samples} & $\sim$100M & \textbf{4M} (25$\times$ fewer) \\
+Updates & $\sim$8,000 & 200k \\
+\textbf{Reuse/sample} & $\sim$1 & \textbf{$\sim$80} \\
+Real world & physical Fetch & Drake engine (box 7) \\
+\bottomrule
+\end{tabularx}}
+\end{pbox}
+
+\begin{pbox}[after skip=0pt]{5\quad Training and compute}
+% Peng p. 6; reports/2026-12-01_lstm_budget.md (2.3); reports/2026-12-02_contact_randomization_drake.md (Files);
+% CLAUDE.md (Kaggle GPU workflow, Compute budget, Drake); "2 runs per session" = one per T4.
+\small
+\begin{itemize}
+  \item \textbf{Peng:} $\sim$8\,h per policy on a 100-core cluster.
+  \item \textbf{Ours, Kaggle:} T4 GPUs + 4 CPU cores, 12\,h sessions (no resume), $\sim$30 GPU-h/week, 2 runs per session.
+        4M steps take \textbf{4.1\,h} ($\sim$270 steps/s, \run{lstm\_rand\_long}); the contact kernel ran 2 runs + evaluations in \textbf{5.3\,h}.
+  \item \textbf{Laptop} (12 cores, no GPU): $\sim$156 steps/s. Drake is $\sim$3$\times$ slower than MuJoCo: evaluation only.
+\end{itemize}
+\end{pbox}
+
+\end{minipage}%
+\hspace{\colsep}%
+% ----------------------------------------------------------------------------------------- COLUMNS 2-3
+\begin{minipage}[t]{\widew}\vspace{0pt}
+
+% ---------------- row A
+\begin{minipage}[t]{\colw}\vspace{0pt}
+\begin{pbox}[equal height group=rowA]{6\quad Learning with 25$\times$ less data}
+% curves: poster/data/curves_nominal.csv (eval.csv of lstm_rand, lstm_norand, lstm_rand_long, seed 0, 50 episodes)
+% bullets: reports/2026-12-01_table2_and_lstm_critic.md (3), reports/2026-12-01_differences_vs_peng.md (3, 4)
+\includegraphics[width=\linewidth]{fig_budget.pdf}\par\vspace{1mm}
+\small
+\begin{itemize}
+  \item Peng uses each sample $\sim$once. With 4M samples we \hl{reuse each one $\sim$80$\times$}.
+  \item \textbf{The recurrent critic fails at high reuse:} 40 updates/collect ($\sim$320$\times$) never leaves chance,
+        at 1M \emph{and} at 5M steps; 10 updates/collect learns. A feed-forward critic learns the nominal task even at 40.
+  \item \textbf{Stabilizers are needed:} Peng's plain RDPG, with or without input normalization, stays at
+        0.05\textendash 0.07 over 4M steps (1 seed each), vs 1.00 with them.
+\end{itemize}
+\end{pbox}
+\end{minipage}%
+\hspace{\colsep}%
+\begin{minipage}[t]{\colw}\vspace{0pt}
+\begin{pbox}[equal height group=rowA]{7\quad Drake as the ``real world''}
+% CLAUDE.md (Drake section); reports/2026-12-01_drake_transfer.md; reports/2026-12-02_contact_randomization_drake.md
+Same FetchPush scene and episodes, simulated by a \textbf{different physics engine}:\par\vspace{1mm}
+{\small\setlength{\tabcolsep}{3pt}
+\begin{tabularx}{\linewidth}{@{}l X X@{}}
+\toprule
+ & MuJoCo (train) & Drake (``real'') \\
+\midrule
+Contact & soft & stiff, hydroelastic \\
+Pair friction & $\max(a,b)$ & $2ab/(a{+}b)$ \\
+Control & mocap weld & IK + joint PD \\
+Pushed box & slides & \textbf{tips over} \\
+\bottomrule
+\end{tabularx}}\par\vspace{2mm}
+\centering
+\begin{tikzpicture}[node distance=4mm and 5mm]
+  \node[st] (n1) {\textbf{1. Train} the LSTM on Peng's ranges (\run{lstm\_rand\_long}).};
+  \node[st, right=of n1, draw=cBad, fill=cBad!7, very thick] (n2) {\textbf{2. Drake: fails.} Mean 0.58, no better than no rand.\ (0.63). The box tips over.};
+  \node[st, below=of n2] (n3) {\textbf{3. System ID:} replay Drake episodes in MuJoCo, contact sweep $\Rightarrow$ the \textbf{contact model} is the gap.};
+  \node[st, left=of n3] (n4) {\textbf{4. Randomize contact:} hardness, friction cone, finger friction; friction ${<}\,1$ made active.};
+  \node[st, below=of n4, draw=cGood, fill=cGood!7, very thick] (n5) {\textbf{5. Drake: works.} Mean \textbf{0.81} (\run{lstm\_contact}).};
+  \node[st, right=of n5, draw=none, fill=none, text=cInk2] (n6) {Caveat: Drake is then no longer a blind test (calibrated transfer).};
+  \draw[ar] (n1)--(n2); \draw[ar] (n2)--(n3); \draw[ar] (n3)--(n4); \draw[ar] (n4)--(n5);
+\end{tikzpicture}
+\end{pbox}
+\end{minipage}
+
+% ---------------- row B (wide): results in Drake
+\begin{pbox}{8\quad Results in Drake: our Table II, next to Peng's}
+\begin{minipage}[t]{0.555\linewidth}\vspace{0pt}
+% Peng: Table II (1710.06537v3.pdf, p. 7). Ours: results/contact_drake.csv, results/contact_mujoco.csv,
+% results/ff_norand_drake.csv (4 seeds, 100 ep), results/lstm_rand_long_drake.csv (200 episodes per domain, seed 0).
+% Drake mean = mean over drake_nominal, drake_A..E:
+%   lstm_contact   (0.94+0.97+0.96+0.825+0.39+0.795)/6 = 0.813
+%   FF no rand.    per-seed means 0.645, 0.66, 0.568, 0.658 -> 0.633 +- 0.044; drake_nominal 0.855 +- 0.048
+%   MuJoCo nominal 1.00 (CLAUDE.md, Table II at 1M, 4 seeds)
+%   lstm_rand_long (0.865+1.0+0.70+0.36+0.255+0.315)/6 = 0.583
+{\small\setlength{\tabcolsep}{3.2pt}
+\begin{tabular}{@{}l c c c c@{}}
+\toprule
+ & \textbf{LSTM} & \textbf{FF} & \textbf{FF+Hist} & \textbf{FF no rand.} \\
+\midrule
+\multicolumn{5}{@{}l}{\textit{Peng et al.: real world = physical Fetch robot}} \\
+Sim, randomized & \pe{0.91}{.03} & \pe{0.83}{.04} & \pe{0.87}{.03} & \pe{0.51}{.05} \\
+Real robot & \pe{0.89}{.06} & \pe{0.67}{.14} & \pe{0.70}{.10} & \pe{0.00}{.00} \\
+\midrule
+\multicolumn{5}{@{}l}{\textit{Ours: real world = Drake; Peng + contact rand.; seed 0 / seed 1}} \\
+MuJoCo, nominal & 0.985 / \TBD & \TBD & \TBD & 1.00$^\dagger$ \\
+Drake, nominal & 0.94 / \TBD & \TBD & \TBD & \pe{0.86}{.05}$^\dagger$ \\
+\textbf{Drake, mean (6)} & \textbf{0.81} / \TBD & \TBD & \TBD & \pe{0.63}{.04}$^\dagger$ \\
+\midrule
+\multicolumn{5}{@{}l}{\textit{Ours, Peng's ranges only (zero-shot transfer)}} \\
+Drake, mean (6) & 0.58 & \textendash & \textendash & \textendash \\
+\bottomrule
+\end{tabular}}\par\vspace{1.2mm}
+{\footnotesize $^\dagger$\,FF trained on nominal only, 1M steps, 40 upd/collect, mean\,$\pm$\,std over 4 seeds (100 ep.). Others: 200 episodes per domain (s.e.\ ${\le}\,0.035$).
+Drake domains: nominal and A\textendash E, fixed unseen dynamics (B: friction 0.15; C: friction 0.08 + 40\,ms delay;
+D: friction 3; E: 80\,ms delay).\par}
+\end{minipage}\hfill
+\begin{minipage}[t]{0.425\linewidth}\vspace{0pt}
+\includegraphics[width=\linewidth]{fig_drake_bars.pdf}
+\end{minipage}\par\vspace{2mm}
+% Film strips: results/drake_traj/*.npz (40-episode diagnostics) replayed in a MuJoCo mirror, poster/scripts/render_strips.py.
+% Episode 3 (drake_nominal), episode 0 (friction 3). Drake states are drawn by MuJoCo (same meshes).
+\begin{minipage}[t]{0.49\linewidth}\vspace{0pt}
+{\small\textbf{Drake, nominal (same episode, $t = 0 \ldots 50$).} Top: \textcolor{cBlue}{\textbf{LSTM, Peng ranges}}: the box tips and overshoots.
+Bottom: \textcolor{cOrange}{\textbf{LSTM + contact}}: it still tips, but finishes the push.\par}\vspace{0.8mm}
+\includegraphics[width=\linewidth]{strip_drake_nominal_rand.png}\par\vspace{0.6mm}
+\includegraphics[width=\linewidth]{strip_drake_nominal_contact.png}
+\end{minipage}\hfill
+\begin{minipage}[t]{0.49\linewidth}\vspace{0pt}
+{\small\textbf{Friction 3, \textcolor{cOrange}{LSTM + contact} (same episode).} Top: MuJoCo twin, success. Bottom: Drake, the tipped
+box gets stuck under the fingers (\textbf{drake\_D unsolved}: 0.39).\par}\vspace{0.8mm}
+\includegraphics[width=\linewidth]{strip_mjtwin_D_contact.png}\par\vspace{0.6mm}
+\includegraphics[width=\linewidth]{strip_drake_D_contact.png}
+\end{minipage}
+\end{pbox}
+
+% ---------------- row C
+\begin{minipage}[t]{\colw}\vspace{0pt}
+\begin{pbox}[equal height group=rowC, after skip=0pt]{9\quad Three tasks: Reach, Push, Slide}
+% results/tasks_reach.csv (4 seeds), results/tasks_slide.csv + tasks_slide_lstm.csv (1-2 seeds);
+% Push: results/rdpgff_norand_1M_{drake,realBC,realDE}.csv and results/lstm_rand_long_drake.csv (seed 0)
+\includegraphics[width=\linewidth]{fig_tasks.pdf}\par\vspace{1mm}
+\small
+\begin{itemize}
+  \item \textbf{Reach} (negative control, no object): $\geq$\,0.995 everywhere, 3 agents $\times$ 4 seeds. No gap to close; randomization does not hurt.
+  \item \textbf{Push} (MuJoCo targets, LSTM 4M vs FF 1M): friction 3 (inside the ranges) 0.30 $\to$ \textbf{0.92}; an unmodelled 80\,ms delay is not helped (0.41 $\to$ 0.30).
+  \item \textbf{Slide} (friction-dominated), \emph{old budget} (2M steps, 40 upd/collect, 1\textendash 2 seeds): no rand.\ fails every target ($\le$\,0.09); randomized runs not converged ($\le$\,0.27).
+\end{itemize}
+\end{pbox}
+\end{minipage}%
+\hspace{\colsep}%
+\begin{minipage}[t]{\colw}\vspace{0pt}
+\begin{pbox}[equal height group=rowC, after skip=0pt]{10\quad History and outlook}
+% steps: git log; CLAUDE.md; reports/*.md (no dates on purpose)
+{\small\setlength{\tabcolsep}{2.5pt}
+\begin{tabularx}{\linewidth}{@{}>{\bfseries\color{cMain}}l >{\raggedright\arraybackslash}X@{}}
+1 & TQC pilots never learn $\to$ RDPG for every agent. \\
+2 & Kaggle GPUs; Windows CRLF line endings break the scripts $\to$ force LF. \\
+3 & Every 1M-step LSTM run at chance, incl.\ 7 stabilizer ablations. \\
+4 & Replay-ratio diagnosis $\to$ the LSTM learns. \textcolor{cBad}{\textbf{Drake test fails.}} \\
+5 & System ID $\to$ contact randomization $\to$ \textcolor{cGood}{\textbf{Drake 0.81}}. \\
+\end{tabularx}}\par\vspace{0.5mm}
+{\color{cMain}\rule{\linewidth}{0.5pt}}\par
+\textbf{Did not work}\par
+{\small\begin{itemize}
+  \item 1M-step LSTM runs and the recurrent critic at 40 upd/collect (even 5M steps): the 1M stabilizer ablation is uninformative.
+  \item Action-delay randomization: Drake mean 0.71 vs 0.81 at this budget.
+  \item drake\_D (friction 3): 0.39, the tipped box jams.
+\end{itemize}}
+\textbf{Next}\par
+{\small\begin{itemize}
+  \item More seeds; Table III ablations in Drake at 4M steps; joint-space control; PickAndPlace; 10M steps at lower reuse.
+  \item A real robot, with the same evaluation protocol.
+\end{itemize}}
+\end{pbox}
+\end{minipage}
+
+\end{minipage}}
+
+% =====================================================================================================
+%  FOOTER
+% =====================================================================================================
+\sbox{\footbox}{\begin{minipage}{\textwidth}\footnotesize\color{cInk2}
+[1] X.\,B.\ Peng, M.\ Andrychowicz, W.\ Zaremba, P.\ Abbeel, \emph{Sim-to-Real Transfer of Robotic Control with Dynamics Randomization}, ICRA 2018.
+[2] M.\ Andrychowicz et al., \emph{Hindsight Experience Replay}, NeurIPS 2017.
+[3] S.\ Fujimoto et al., \emph{Addressing Function Approximation Error in Actor-Critic Methods}, ICML 2018.
+[4] J.\ Josifovski et al., \emph{Analysis of Randomization Effects on Sim2Real Transfer in RL for Robotic Manipulation Tasks}, IROS 2022.
+Our numbers: 200 evaluation episodes per domain, seed 0 unless stated.
+\end{minipage}}
+
+% =====================================================================================================
+%  ASSEMBLY (the body is scaled down only if it would not fit on the page)
+% =====================================================================================================
+\setlength{\availh}{\dimexpr\textheight-\ht\headbox-\dp\headbox-\ht\footbox-\dp\footbox-9mm\relax}
+\noindent\usebox{\headbox}\par\vspace{4mm}
+\noindent\makebox[\textwidth][c]{%
+  \ifdim\dimexpr\ht\bodybox+\dp\bodybox\relax>\availh
+    \resizebox*{!}{\availh}{\usebox{\bodybox}}%
+  \else
+    \usebox{\bodybox}%
+  \fi}\par
+\vfill
+\noindent\usebox{\footbox}
+
+\end{document}

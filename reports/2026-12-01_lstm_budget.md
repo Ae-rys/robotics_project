@@ -7,6 +7,12 @@ nominal 1.00 / peng_all 0.94 / real_D 0.92, so it closes the `real_D` gap that t
 (0.29). **The 1M-step Table III / tricks ablations are therefore uninformative:** the reference itself never takes
 off. LSTM experiments need >= 4M steps with `updates_per_collect: 10`.
 
+> **Correction (2026-12-01, after reading `reports/2026-12-01_table2_and_lstm_critic.md`).** Section 3.1 below said
+> "what was missing is data". That is wrong as stated. On `main`, `lstm_rand_5M` had *more* data (5M steps) than
+> `lstm_rand_long`, but 40 updates/collect, and it never left chance. Meanwhile an LSTM actor with a *feedforward*
+> critic learns at 40 updates/collect. The factor is the **update-to-data (replay) ratio for the recurrent critic**,
+> not the raw amount of data. The results and the recommended budget (4M steps, 10 updates/collect) are unchanged.
+
 All numbers below are from **one training seed (seed 0)**, evaluated on 200 fixed-seed episodes per domain.
 
 ---
@@ -82,11 +88,13 @@ Gradient updates dominate the cost, so cutting `updates_per_collect` by 4x gives
 
 ## 3. Interpretation
 
-1. **What was missing is data, not gradient steps.** The long run took off after ~130k updates. The 1M runs had
-   performed ~200k updates (more) by the end and had not. The difference is the number of collected episodes (4x
-   more), i.e. a 4x lower replay ratio. This matches Peng et al.: "approximately 8000 update iterations using about
-   100 million samples". That is batches of 128 episodes, ~1M episode-gradients, against our ~6.4M episode-gradients
-   but only 1-4M samples. We are still 25x below Peng's sample count.
+1. **It is the replay ratio, not the number of gradient steps** *(corrected; see the note at the top)*. The long run
+   took off after ~130k updates. The 1M runs had performed ~200k updates (more) by the end and had not. The
+   difference is the **4x lower replay ratio** (each stored episode is reused 4x less). The original text here
+   concluded "data". The `lstm_rand_5M` run on `main` (5M steps at 40 updates/collect, never learns) rules that out:
+   the recurrent critic fails when episodes are reused too often, and an FF critic does not. Peng et al. use an even
+   lower ratio: "approximately 8000 update iterations using about 100 million samples", i.e. batches of 128 episodes,
+   ~1M episode-gradients for ~1M collected episodes (100M samples / 100 steps), against our ~6.4M episode-gradients for 80k episodes.
 2. **Dynamics randomization + memory works as in Peng.** On `real_D` the randomized LSTM reaches 0.92, against 0.29
    for the FF no-randomization policy. That gap lies inside the randomized ranges, and the randomization closes it.
    It does not help on `real_E` (0.32 vs 0.41), an unmodelled effect, exactly as expected.

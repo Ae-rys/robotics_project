@@ -1,0 +1,550 @@
+% =============================================================================
+%  Sim-to-"Real" with Dynamics Randomization on FetchPush -- algorithms overview
+%  Reproduction of Peng, Andrychowicz, Zaremba, Abbeel (ICRA 2018).
+%  Compile with pdflatex (or lualatex). Packages: TikZ, algorithm, algpseudocode.
+% =============================================================================
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[margin=2cm]{geometry}
+\usepackage{amsmath,amssymb,bm}
+\usepackage{booktabs,tabularx,multirow}
+\usepackage{xcolor}
+\usepackage{algorithm}
+\usepackage[noend]{algpseudocode}
+\usepackage{tikz}
+\usetikzlibrary{positioning,arrows.meta,fit,backgrounds,calc,shapes.geometric,shapes.misc,decorations.pathreplacing}
+\usepackage{hyperref}
+\usepackage{caption}
+
+% ---------------------------------------------------------------- colours
+\definecolor{cEnv}{HTML}{2E7D32}      % simulator / environment
+\definecolor{cRand}{HTML}{1565C0}     % dynamics randomization
+\definecolor{cActor}{HTML}{C62828}    % policy
+\definecolor{cCritic}{HTML}{6A1B9A}   % critic
+\definecolor{cBuf}{HTML}{EF6C00}      % replay / HER
+\definecolor{cTrick}{HTML}{8D6E63}    % stabilisers added on top of Peng (branch ablation-tricks)
+\definecolor{cOpt}{HTML}{00838F}      % optional optimisations (branch optim)
+\definecolor{cEval}{HTML}{455A64}     % evaluation
+
+\newcommand{\trick}[1]{\textcolor{cTrick}{#1}}
+\newcommand{\opt}[1]{\textcolor{cOpt}{#1}}
+\newcommand{\E}{\mathbb{E}}
+
+\tikzset{
+  box/.style={draw, rounded corners=3pt, thick, align=center, inner sep=4pt, font=\small},
+  sbox/.style={draw, rounded corners=2pt, align=center, inner sep=3pt, font=\footnotesize},
+  group/.style={draw, rounded corners=6pt, dashed, thick, inner sep=8pt},
+  arr/.style={-{Stealth[length=2.6mm]}, thick},
+  darr/.style={-{Stealth[length=2.6mm]}, thick, dashed},
+  lab/.style={font=\scriptsize, midway, fill=white, inner sep=1pt},
+}
+
+\title{Sim-to-``Real'' Transfer with Dynamics Randomization on FetchPush\\[2pt]
+\large Overview of the algorithms and of the experimental branches}
+\author{MVA Robotics project}
+\date{\today}
+
+\begin{document}
+\maketitle
+
+% =============================================================================
+\section{Problem statement}
+% =============================================================================
+A goal-conditioned policy $\pi(a_t \mid h_t, g)$ controls the Fetch arm. The task is to push a puck to a goal $g$
+on the table. Dynamics randomization (Peng et al.) does not calibrate the simulator. It maximizes the expected
+return over a \emph{distribution} $\rho_\mu$ of dynamics parameters $\mu$, hoping that the real world is ``one
+more sample'':
+\begin{equation}
+  \pi^\star = \arg\max_\pi \; \E_{\mu\sim\rho_\mu}\,\E_{\tau\sim p(\tau\mid\pi,\mu)}
+  \Big[\textstyle\sum_{t=0}^{T-1}\gamma^t r(s_t,a_t,g)\Big],
+  \qquad r = -\mathbb{1}\big[\lVert \text{ag}_{t+1}-g\rVert > \varepsilon\big].
+\end{equation}
+The policy cannot observe $\mu$. It can only infer it from the history $h_t=(s_0,a_0,\dots,s_t)$, hence the
+recurrent (LSTM) policy. The critic is used only during training, so it may be \emph{omniscient}: it receives
+$\mu$ directly (asymmetric actor--critic).
+
+\paragraph{Setting of this reproduction.} The setting is FetchPush-v4 (MuJoCo), with $T=50$ steps of
+$0.04$\,s, Cartesian end-effector deltas through a mocap weld, success threshold $\varepsilon=5$\,cm, and 9
+groups of randomized parameters (23 values). There is no real robot. The ``real world'' is
+(i) fixed unseen domains \texttt{real\_A}--\texttt{real\_E} of the same simulator, and (ii) the same scene
+simulated by a different physics engine (\textbf{Drake}).
+
+% =============================================================================
+\section{Global pipeline}
+% =============================================================================
+\begin{figure}[p]
+\centering
+\resizebox{\textwidth}{!}{%
+\begin{tikzpicture}[node distance=6mm and 8mm]
+
+% ------------------------------------------------------------------ randomization
+\node[box, draw=cRand, fill=cRand!6, text width=4.6cm] (rho) {%
+  \textbf{\textcolor{cRand}{Dynamics distribution $\rho_\mu$}}\\[2pt]
+  \footnotesize
+  \begin{tabular}{@{}l@{\,}l@{}}
+    link mass & $\times[0.25,4]$ \\
+    joint damping & $\times[0.2,20]$ \\
+    puck mass & $\times[0.5,2]$ \\
+    puck friction & $[0.1,5]$ \\
+    puck damping & $[0.01,0.2]$ \\
+    table height & $[-2,0]$\,cm \\
+    controller gain & $\times[0.5,2]$ \\
+    timestep $\lambda$ & $[125,1000]$ \\
+    obs.\ noise & $0.05\,\sigma$
+  \end{tabular}};
+
+\node[box, draw=cOpt, fill=cOpt!6, dashed, text width=4.6cm, below=8mm of rho] (adr) {%
+  \textbf{\textcolor{cOpt}{ADR (branch \texttt{optim})}}\\
+  \footnotesize ranges start at nominal; widen if boundary success $>t_H$, shrink if $<t_L$};
+\draw[darr, draw=cOpt] (adr) -- node[lab, right]{\textcolor{cOpt}{$[\phi^L_i,\phi^H_i]$}} (rho);
+
+\node[box, draw=cRand, fill=cRand!12, right=12mm of rho, text width=2.4cm] (sample) {%
+  \textbf{sample}\\$\mu\sim\rho_\mu$\\\footnotesize once per episode};
+\draw[arr, draw=cRand] (rho) -- (sample);
+
+% ------------------------------------------------------------------ environment
+\node[box, draw=cEnv, fill=cEnv!6, text width=5.4cm, right=12mm of sample] (env) {%
+  \textbf{\textcolor{cEnv}{Simulator: FetchPush-v4 (MuJoCo)}}\\[2pt]
+  \footnotesize \texttt{SimToRealWrapper}: applies $\mu$ to the model;\\
+  $\Delta t = 0.04 + \mathrm{Exp}(\lambda)$ redrawn every step;\\
+  $\tilde s_t = s_t + \mathcal N(0, (0.05\,\hat\sigma)^2)$;\\
+  4 parallel envs \\[2pt]
+  \textcolor{cOpt}{tasks branch: FetchReach / FetchSlide}};
+\draw[arr, draw=cRand] (sample) -- node[lab, above]{$\mu$} (env);
+
+% ------------------------------------------------------------------ actor
+\node[box, draw=cActor, fill=cActor!6, text width=5.4cm, below=22mm of env] (actor) {%
+  \textbf{\textcolor{cActor}{Policy $\pi_\theta(a_t\mid \tilde s_t, z_t, g)$}}\\[2pt]
+  \footnotesize $z_t=\mathrm{LSTM}(\tilde s_t,a_{t-1};z_{t-1})$ (reset each episode)\\
+  goal $g$ only in the feed-forward branch\\
+  FF baseline: no LSTM; FF+Hist: last 8 $(s,a)$};
+\node[box, draw=cActor, fill=cActor!12, text width=3.3cm, left=12mm of actor] (explore) {%
+  \textbf{exploration}\\\footnotesize $a + \mathcal N(0,0.2^2)$\\
+  \trick{w.p.\ $\epsilon{=}0.3$: $a\sim\mathcal U[-1,1]$}};
+\draw[arr, draw=cActor] (actor) -- node[lab, above]{$a_t$} (explore);
+\draw[arr] (explore.north) |- ($(env.south west)!0.25!(env.south east)+(0,-6mm)$) -- ($(env.south west)!0.25!(env.south east)$)
+   node[pos=0.5, left, font=\scriptsize]{action};
+\draw[arr, draw=cEnv] ($(env.south west)!0.7!(env.south east)$) -- node[lab, right]{$\tilde s_{t+1}$, ag$_{t+1}$, $g$}
+   ($(actor.north west)!0.7!(actor.north east)$);
+
+% ------------------------------------------------------------------ buffer + HER
+\node[box, draw=cBuf, fill=cBuf!6, text width=4.4cm, right=14mm of env] (buf) {%
+  \textbf{\textcolor{cBuf}{Episode replay buffer}}\\[2pt]
+  \footnotesize whole episodes $(s_{0:T}, \text{ag}_{0:T}, a_{0:T-1}, g, \mu)$\\
+  $10^6$ transitions};
+\draw[arr, draw=cBuf] (env.east) -- node[lab, above]{episode} (buf.west);
+
+\node[box, draw=cBuf, fill=cBuf!12, text width=4.4cm, below=8mm of buf] (her) {%
+  \textbf{HER `future', $k=0.8$}\\
+  \footnotesize $g_t \leftarrow \text{ag}_{t'}$, $t'\sim\mathcal U\{t{+}1,\dots,T\}$\\
+  $r_t = -\mathbb 1[\lVert\text{ag}_{t+1}-g_t\rVert>\varepsilon]$\\
+  valid because $z_t$ does not depend on $g$};
+\draw[arr, draw=cBuf] (buf) -- node[lab, right]{$B=32$ episodes} (her);
+
+% ------------------------------------------------------------------ normalization
+\node[sbox, draw=cTrick, fill=cTrick!8, text width=4.4cm, below=6mm of her] (norm) {%
+  \trick{\textbf{running mean/std normalization}}\\ \trick{of $s, g, \mu$, clip $\pm5$}};
+\draw[arr, draw=cTrick] (her) -- (norm);
+
+% ------------------------------------------------------------------ critic
+\node[box, draw=cCritic, fill=cCritic!6, text width=4.4cm, below=10mm of norm] (critic) {%
+  \textbf{\textcolor{cCritic}{Omniscient critic $Q_{\phi}(\tilde s_t,a_t,y_t,g,\mu)$}}\\[2pt]
+  \footnotesize own LSTM memory $y_t$; receives the true $\mu$\\
+  (training only, never given to $\pi$)\\
+  \trick{TD3: twin critics $Q_{\phi_1},Q_{\phi_2}$}\\
+  \opt{or feed-forward $Q(s,g,a,\mu)$ (\texttt{recurrent\_critic: false})}};
+\draw[arr, draw=cTrick] (norm) -- node[lab, right]{minibatch of sequences} (critic);
+
+\node[box, draw=cCritic, fill=cCritic!12, text width=4.4cm, below=8mm of critic] (target) {%
+  \textbf{TD target (BPTT over $T{=}50$)}\\
+  \footnotesize $y = r_t + \gamma\,\trick{\min_{j}}\,Q'_{\phi_j}(s_{t+1},\pi'(s_{t+1}){\trick{+\,\xi}},\mu)$\\
+  \trick{clip $y$ to $[-\tfrac{1}{1-\gamma},0]$}, $\gamma=0.98$\\
+  \trick{$\xi\sim\mathrm{clip}(\mathcal N(0,0.2^2),\pm0.5)$}};
+\draw[arr, draw=cCritic] (target) -- node[lab, right]{$\mathcal L_Q$} (critic);
+
+% ------------------------------------------------------------------ actor update
+\node[box, draw=cActor, fill=cActor!10, text width=5.4cm, below=14mm of actor] (aupd) {%
+  \textbf{Deterministic policy gradient}\\
+  \footnotesize $\mathcal L_\pi = -Q_{\phi_1}(s_t,\pi_\theta(s_t,z_t,g),y_t,g,\mu)$
+  \trick{$+\,\lambda_a\lVert\pi\rVert^2$}\\
+  \trick{delayed: every 2 critic updates}; \trick{grad-norm clip 10}\\
+  Polyak targets $\tau=0.05$; Adam $5\cdot10^{-4}$};
+\draw[arr, draw=cCritic] (critic.west) -| node[lab, pos=0.25, above]{$\nabla_a Q$} (aupd.north east);
+\draw[arr, draw=cActor] (aupd) -- node[lab, right]{$\theta \leftarrow \theta - \alpha\nabla_\theta \mathcal L_\pi$} (actor);
+
+\node[box, draw=cOpt, fill=cOpt!6, dashed, text width=5.4cm, below=8mm of aupd] (aux) {%
+  \textbf{\textcolor{cOpt}{Auxiliary system identification (branch \texttt{optim})}}\\
+  \footnotesize $\mathcal L_{\text{aux}} = \lVert f_\psi(z_t) - \bar\mu\rVert^2$, \;
+  $\mathcal L_\pi \mathrel{+}= c_{\text{aux}}\mathcal L_{\text{aux}}$\\
+  \textcolor{cOpt}{+ LayerNorm critic, higher update-to-data ratio}};
+\draw[darr, draw=cOpt] (aux) -- (aupd);
+
+% ------------------------------------------------------------------ evaluation
+\node[box, draw=cEval, fill=cEval!6, text width=4.6cm, below=14mm of adr] (eval) {%
+  \textbf{\textcolor{cEval}{Evaluation (``reality'')}}\\[2pt]
+  \footnotesize deterministic $\pi$, 200 fixed-seed episodes\\
+  \texttt{nominal}, \texttt{peng\_all} (sim)\\
+  \texttt{real\_A}..\texttt{real\_C}: fixed miscalibration\\
+  \texttt{real\_D}: friction 3 (inside ranges)\\
+  \texttt{real\_E}: 80\,ms delay (unmodelled)\\
+  \texttt{drake\_*}: other physics engine\\
+  metric: success at the final step};
+\draw[darr, draw=cEval] (aupd.west) -| node[lab, pos=0.75, left]{trained $\pi$} (eval.north);
+
+% ------------------------------------------------------------------ groups
+\begin{scope}[on background layer]
+  \node[group, draw=cEnv!60, fit=(rho)(sample)(env)(adr), label={[font=\small\bfseries, text=cEnv]above:1.~Data collection under randomized dynamics}] {};
+  \node[group, draw=cCritic!60, fit=(buf)(her)(norm)(critic)(target), label={[font=\small\bfseries, text=cCritic]above:2.~Off-policy learning}] {};
+\end{scope}
+
+% ------------------------------------------------------------------ legend
+\node[draw, rounded corners, font=\footnotesize, align=left, below=12mm of eval, text width=4.6cm] (legend) {%
+  \textbf{Legend}\\
+  black: Peng et al.\ (2018) RDPG + HER\\
+  \trick{brown: stabilizers added on top}\\ \trick{(ablated in branch \texttt{ablation-tricks})}\\
+  \textcolor{cOpt}{teal dashed: optional (\texttt{optim}, \texttt{tasks})}};
+\end{tikzpicture}}
+\caption{Complete training and evaluation pipeline. Every episode draws new dynamics $\mu$. A recurrent policy acts in the randomized
+simulator, and whole episodes are stored. Sequences are relabelled with HER and used to train an omniscient recurrent critic by TD learning.
+The policy is trained by the deterministic policy gradient through the critic. Brown elements were not in Peng et al.\ and are ablated
+one by one. Teal dashed elements are the extensions of the \texttt{optim} and \texttt{tasks} branches.}
+\label{fig:pipeline}
+\end{figure}
+
+% =============================================================================
+\section{Network architecture}
+% =============================================================================
+\begin{figure}[ht]
+\centering
+\begin{tikzpicture}[node distance=5mm and 7mm, font=\footnotesize]
+  % actor
+  \node[sbox] (in1) {$[\tilde s_t, a_{t-1}]$};
+  \node[sbox, right=of in1] (fc1) {FC 128\\ReLU};
+  \node[sbox, right=of fc1, fill=cActor!10] (lstm1) {LSTM 128\\$z_t$};
+  \node[sbox, below=8mm of in1] (in2) {$[\tilde s_t, g]$};
+  \node[sbox, right=of in2] (fc2) {FC 128\\ReLU};
+  \node[sbox, right=14mm of lstm1, yshift=-7mm] (cat1) {concat};
+  \node[sbox, right=of cat1] (h1) {FC 128 -- ReLU\\FC 128 -- ReLU};
+  \node[sbox, right=of h1, fill=cActor!10] (out1) {tanh\\$a_t\in[-1,1]^4$};
+  \draw[arr] (in1)--(fc1); \draw[arr] (fc1)--(lstm1); \draw[arr] (in2)--(fc2);
+  \draw[arr] (lstm1)-|(cat1); \draw[arr] (fc2)-|(cat1); \draw[arr] (cat1)--(h1); \draw[arr] (h1)--(out1);
+  \draw[arr, looseness=4] (lstm1.north) to[out=60,in=120] node[above]{$z_{t-1}$} (lstm1.north);
+  \node[sbox, draw=cOpt, dashed, above=6mm of h1, text=cOpt] (auxh) {aux head $f_\psi(z_t)\to\hat\mu$};
+  \draw[darr, draw=cOpt] (lstm1) -- (auxh);
+  \node[group, draw=cActor!60, fit=(in1)(in2)(out1)(auxh), label={[text=cActor,font=\small\bfseries]left:Actor}] {};
+
+  % critic
+  \node[sbox, below=22mm of in2] (cin1) {$[\tilde s_t, a_{t-1}]$};
+  \node[sbox, right=of cin1] (cfc1) {FC 128\\ReLU};
+  \node[sbox, right=of cfc1, fill=cCritic!10] (clstm) {LSTM 128\\$y_t$};
+  \node[sbox, below=8mm of cin1] (cin2) {$[\tilde s_t, g, a_t, \mu]$};
+  \node[sbox, right=of cin2] (cfc2) {FC 128\\ReLU};
+  \node[sbox, right=14mm of clstm, yshift=-7mm] (cat2) {concat};
+  \node[sbox, right=of cat2] (h2) {FC 128 -- ReLU\\FC 128 -- ReLU};
+  \node[sbox, right=of h2, fill=cCritic!10] (out2) {linear\\$Q(\cdot)$};
+  \draw[arr] (cin1)--(cfc1); \draw[arr] (cfc1)--(clstm); \draw[arr] (cin2)--(cfc2);
+  \draw[arr] (clstm)-|(cat2); \draw[arr] (cfc2)-|(cat2); \draw[arr] (cat2)--(h2); \draw[arr] (h2)--(out2);
+  \node[group, draw=cCritic!60, fit=(cin1)(cin2)(out2), label={[text=cCritic,font=\small\bfseries]left:Critic}] {};
+  \node[font=\scriptsize, text=cOpt, below=1mm of h2] {\opt{(optional LayerNorm after each hidden FC)}};
+\end{tikzpicture}
+\caption{Actor and critic (Peng et al., Fig.~4). The goal enters only the feed-forward branch, so the memory
+$z_t$ is independent of $g$ and per-timestep HER relabelling stays valid. The critic additionally sees
+$a_t$ and the true dynamics $\mu$. Feed-forward baselines drop the recurrent branch. With
+\texttt{recurrent\_critic: false}, only the critic drops it: an LSTM actor with a feed-forward critic $Q(s,g,a,\mu)$, whose
+input is close to Markov because $\mu$ is given (an asymmetric actor--critic, not in Peng).}
+\label{fig:arch}
+\end{figure}
+
+% =============================================================================
+\section{Algorithms}
+% =============================================================================
+\subsection{RDPG + HER with an omniscient critic (main algorithm)}
+
+\begin{algorithm}[ht]
+\caption{Training loop with dynamics randomization (\texttt{s2r/rdpg.py: train\_rdpg})}
+\label{alg:train}
+\begin{algorithmic}[1]
+\Require domain $\rho_\mu$ (or a list of stages), $n$ parallel envs, budget $N$ steps
+\State init $\pi_\theta$, $Q_{\phi_{1}}$\trick{, $Q_{\phi_2}$}, targets $\theta'\!\leftarrow\!\theta$, $\phi'\!\leftarrow\!\phi$; buffer $\mathcal D \leftarrow \emptyset$
+\While{steps $< N$}
+  \For{each env $i=1..n$ \textbf{in parallel}}
+    \State $\mu^{(i)} \sim \rho_\mu$; reset; $z_0 \leftarrow 0$, $a_{-1}\leftarrow 0$
+    \For{$t = 0 .. T-1$}
+      \State $a_t \leftarrow \pi_\theta(\tilde s_t, z_t, g) + \mathcal N(0,\sigma^2)$
+             \trick{; w.p.\ $\epsilon$: $a_t\sim\mathcal U$}
+      \State step the simulator with $\mu^{(i)}$ and a random $\Delta t$; observe noisy $\tilde s_{t+1}$
+    \EndFor
+    \State store episode $(\tilde s_{0:T}, \text{ag}_{0:T}, a_{0:T-1}, g, \mu^{(i)})$ in $\mathcal D$
+  \EndFor
+  \State \trick{update running statistics of $s$, $g$, $\mu$}
+  \For{$u = 1 .. U$ \quad ($U=40$ updates per collect)}
+    \State sample $B$ episodes, HER-relabel goals (Alg.~\ref{alg:update}), update networks
+  \EndFor
+  \State every 25k steps: evaluate on \texttt{nominal}, \texttt{peng\_all}, \texttt{real\_A..E}
+\EndWhile
+\end{algorithmic}
+\end{algorithm}
+
+\begin{algorithm}[ht]
+\caption{One RDPG update on a batch of whole episodes (\texttt{RDPG.update})}
+\label{alg:update}
+\begin{algorithmic}[1]
+\State $\{(s_{0:T}, \text{ag}_{0:T}, a_{0:T-1}, g, \mu)\}_{b=1}^B \sim \mathcal D$
+\State \textbf{HER:} for each $t$, w.p.\ $k=0.8$: $g_t \leftarrow \text{ag}_{t'}$ with $t' \sim \mathcal U\{t+1..T\}$; else $g_t \leftarrow g$
+\State $r_t \leftarrow -\mathbb 1[\lVert\text{ag}_{t+1}-g_t\rVert > \varepsilon]$
+\State unroll every LSTM from a zero state over $x_t = [s_t, a_{t-1}]$, $t=0..T$ (BPTT)
+\State $a'_{t+1} \leftarrow \pi_{\theta'}(s_{t+1}, z'_{t+1}, g_t)$ \trick{$+\ \mathrm{clip}(\mathcal N(0,0.2^2),\pm 0.5)$}
+\State $y_t \leftarrow r_t + \gamma \,\trick{\min_{j=1,2}}\, Q_{\phi'_j}(s_{t+1}, a'_{t+1}, y'_{t+1}, g_t, \mu)$ \quad (no terminal states)
+\State \trick{$y_t \leftarrow \mathrm{clip}(y_t, -1/(1-\gamma), 0)$}
+\State $\phi_j \leftarrow \phi_j - \alpha \nabla_{\phi_j} \frac{1}{BT}\sum_{b,t} \big(Q_{\phi_j}(s_t,a_t,y_t,g_t,\mu) - y_t\big)^2$ \trick{(grad-norm clip)}
+\If{\trick{update count $\bmod d = 0$} \quad ($d{=}2$; $d{=}1$ in plain RDPG)}
+  \State $\mathcal L_\pi \leftarrow -\frac{1}{BT}\sum Q_{\phi_1}\big(s_t,\pi_\theta(s_t,z_t,g_t),y_t,g_t,\mu\big)$
+         \trick{$+\ \lambda_a \lVert \pi_\theta \rVert^2$} \opt{$+\ c_{\text{aux}}\mathcal L_{\text{aux}}$}
+  \State $\theta \leftarrow \theta - \alpha\nabla_\theta \mathcal L_\pi$;\quad
+         $\theta' \leftarrow (1-\tau)\theta' + \tau\theta$;\quad $\phi' \leftarrow (1-\tau)\phi' + \tau\phi$
+\EndIf
+\end{algorithmic}
+\end{algorithm}
+
+\paragraph{Variants of Peng's Table~II.} All of them use the \emph{same} algorithm, so the comparisons isolate
+one factor at a time:
+\texttt{lstm\_rand} (memory + randomization), \texttt{ff\_rand} (no memory), \texttt{ff\_hist\_rand}
+(feed-forward with the last 8 observation/action pairs), \texttt{ff\_norand} (no randomization).
+The Table~III ablations keep one parameter group at its nominal value
+(\texttt{fixed\_timestep}, \texttt{no\_obs\_noise}, \texttt{fixed\_link\_mass}, \texttt{fixed\_friction}).
+
+% -----------------------------------------------------------------------------
+\subsection{Stabilizers added on top of Peng (branch \texttt{ablation-tricks})}
+% -----------------------------------------------------------------------------
+Peng et al.\ use plain RDPG. Our default \texttt{lstm\_rand} adds five groups of stabilizers, shown in brown
+in Fig.~\ref{fig:pipeline} and Alg.~\ref{alg:update}. We switch them off one at a time
+(leave-one-out), with the same budget ($10^6$ steps, \texttt{peng\_all}):
+
+\begin{center}
+\begin{tabularx}{\textwidth}{@{}lX X@{}}
+\toprule
+Config & Removed & Expected effect \\
+\midrule
+\texttt{lstm\_rand\_no\_td3} & twin critics, target smoothing, policy delay ($d{=}1$) & small: targets are already bounded with sparse rewards; take-off may even be faster \\
+\texttt{lstm\_rand\_no\_norm} & running mean/std normalization of $s,g,\mu$ & largest: heterogeneous scales ($\lambda\in[125,1000]$ in raw $\mu$) \\
+\texttt{lstm\_rand\_no\_randeps} & $\epsilon$-random actions (Gaussian noise kept) & slower take-off (exploration with a sparse reward) \\
+\texttt{lstm\_rand\_no\_clipl2} & target clipping and action penalty $\lambda_a$ & $Q$ drift, saturated $\tanh$ actions \\
+\texttt{lstm\_rand\_no\_gradclip} & grad-norm clipping & none expected \\
+\texttt{lstm\_rand\_plain} & all of the above (Peng's plain RDPG) & fails or learns very slowly in $10^6$ steps \\
+\texttt{lstm\_rand\_plain\_plus\_norm} & all but normalization & isolates the confound below \\
+\bottomrule
+\end{tabularx}
+\end{center}
+Without normalization, the critic receives the raw $\mu$. So \texttt{lstm\_rand\_plain} mixes ``no stabilizers'' with
+``unscaled privileged input''. \texttt{plain\_plus\_norm} separates the two effects. A leave-one-out study cannot detect
+redundant tricks (removing one is compensated by another), which is why both all-off controls are kept. The metrics are
+final success on each target and \emph{take-off step}, the first evaluation where nominal success reaches $0.5$
+(\texttt{scripts/plot.py takeoff}).
+
+% -----------------------------------------------------------------------------
+\subsection{Automatic Domain Randomization (branch \texttt{optim})}
+% -----------------------------------------------------------------------------
+Peng et al.\ fix $\rho_\mu$ by hand. Too narrow and reality is outside it; too wide and the policy may never take
+off. ADR (OpenAI et al., 2019) \emph{learns} the ranges as a curriculum. Each parameter $i$ has an interval
+$[\phi_i^L,\phi_i^H]$ in $u=\log x$ (log-uniform parameters) or $u=x$. It is initialised at the nominal value and bounded
+by the \texttt{peng\_all} range $[u_i^{\min},u_i^{\max}]$:
+\begin{itemize}
+  \item \textbf{normal episode:} $u_i\sim\mathcal U[\phi_i^L,\phi_i^H]$ for every $i$;
+  \item \textbf{boundary episode} (prob.\ $p_b=0.5$): pick one of the 14 boundaries $b=(i,\text{side})$ uniformly, set
+        $u_i=\phi_i^{\text{side}}$, sample the others normally, and append the final success to a buffer $D_b$;
+  \item \textbf{update} when $|D_b|=m=20$, with $\bar p=\mathrm{mean}(D_b)$ and $\Delta_i=0.1\,(u_i^{\max}-u_i^{\min})$:
+  \begin{equation}
+     \phi_i^{H} \leftarrow
+     \begin{cases}
+        \min(\phi_i^H+\Delta_i,\ u_i^{\max}) & \bar p \ge t_H = 0.7 \quad\text{(widen)}\\
+        \max(\phi_i^H-\Delta_i,\ u_i^{\text{nom}}) & \bar p \le t_L = 0.3 \quad\text{(shrink)}
+     \end{cases}
+  \end{equation}
+  (symmetrically for $\phi_i^L$), then $D_b\leftarrow\emptyset$.
+\end{itemize}
+Adaptations: per-link and per-joint parameters share one interval. The timestep jitter starts at $\lambda=1000$ and only
+its lower side moves towards $125$. Observation noise becomes a global level in $[0,0.05]$. A side whose nominal value
+already is the bound is frozen. Before every collection, each vec-env worker receives its own domain via
+\texttt{set\_domain} and an explicit reset. The ranges are logged in \texttt{adr.csv}. \emph{Hypothesis:} ADR stays at
+nominal until take-off ($\approx 450$k steps), then widens at the pace of what the policy masters. It may never cover
+all of \texttt{peng\_all}, and that would be a result in itself.
+
+\begin{algorithm}[ht]
+\caption{ADR inside the collection loop (\texttt{s2r/adr.py})}
+\begin{algorithmic}[1]
+\State $\phi_i^L,\phi_i^H \leftarrow u_i^{\text{nom}}$ for all $i$; \ $D_b\leftarrow\emptyset$ for all boundaries $b$
+\Loop \ (before each collection of $n$ episodes)
+  \For{each env $j$}
+    \If{$\text{rand}() < p_b$} pick $b=(i,\text{side})$; $\mu^{(j)}_i \leftarrow \phi_i^{\text{side}}$; other params $\sim\mathcal U[\phi^L,\phi^H]$
+    \Else\ $\mu^{(j)}\sim\mathcal U[\phi^L,\phi^H]$
+    \EndIf
+  \EndFor
+  \State collect the episodes; for boundary episodes, append $\text{success}^{(j)}$ to $D_b$
+  \For{each $b$ with $|D_b| \ge m$}
+     \State widen if $\bar p\ge t_H$, shrink if $\bar p\le t_L$; \ $D_b\leftarrow\emptyset$
+  \EndFor
+\EndLoop
+\end{algorithmic}
+\end{algorithm}
+
+% -----------------------------------------------------------------------------
+\subsection{Auxiliary system identification and LayerNorm (branch \texttt{optim})}
+% -----------------------------------------------------------------------------
+\paragraph{Auxiliary $\mu$ prediction (\texttt{lstm\_rand\_auxmu}).} Peng's argument for the LSTM is that the
+memory performs \emph{implicit system identification}. We make it explicit: a linear head $f_\psi$ on the actor's memory
+regresses the normalized true dynamics,
+\begin{equation}
+  \mathcal L_{\text{aux}} = \frac{1}{BT}\sum_{b,t}\big\lVert f_\psi(z^b_t) - \tilde\mu^b\big\rVert^2,
+  \qquad \tilde\mu = \mathrm{clip}\!\Big(\frac{\mu-m_\mu}{s_\mu},-5,5\Big),
+\end{equation}
+\begin{equation}
+  \mathcal L_{\text{actor}} = -Q_{\phi_1}\big(s_t,\pi_\theta(s_t,z_t,g),y_t,g,\mu\big) + \lambda_a\lVert\pi_\theta\rVert^2
+  + c_{\text{aux}}\,\mathcal L_{\text{aux}}, \qquad c_{\text{aux}}=0.1 .
+\end{equation}
+$\mu$ is still never an \emph{input} of the policy. It only supervises the memory during training. The term is trained
+together with the actor (same backward pass, same policy delay), so it shapes the actor encoder without changing it between two
+delayed updates. It requires the recurrent agent.
+
+\paragraph{LayerNorm critic and update-to-data ratio (\texttt{lstm\_rand\_ln}, \texttt{lstm\_rand\_ln\_utd}).}
+Each hidden layer of the critic's feed-forward branch and head becomes Linear $\to$ LayerNorm $\to$ ReLU (the LSTM is
+unchanged). Normalized features bound $Q$-values and gradients, which makes a higher number of gradient
+updates per collected transition stable (DroQ, Hiraoka et al.\ 2022; RLPD, Ball et al.\ 2023; CrossQ, Bhatt et
+al.\ 2024). \texttt{ln\_utd} doubles \texttt{updates\_per\_collect} ($40\to80$) and should mainly move the
+take-off earlier.
+
+\paragraph{Non-regression.} All options are off by default. With them off, the code is bit-identical to \texttt{main}
+(same weights after training, verified with \texttt{torch.equal}), and old checkpoints still load.
+
+% -----------------------------------------------------------------------------
+\subsection{Other tasks (branch \texttt{tasks})}
+% -----------------------------------------------------------------------------
+To test whether the benefit of dynamics randomization depends on the task, the same three agents
+(\texttt{ff\_norand}, \texttt{ff\_rand}, \texttt{lstm\_rand}) are trained on two other Fetch tasks with the same
+wrapper, reward and protocol. The quantity of interest is the \emph{randomization gain} on each target $j$:
+\begin{equation}
+  \Delta_j = \mathrm{SR}_j(\pi_{\text{rand}}) - \mathrm{SR}_j(\pi_{\text{norand}}),
+\end{equation}
+averaged over seeds (\texttt{scripts/plot.py taskgain}).
+
+\begin{center}
+\begin{tabularx}{\textwidth}{@{}l l X X X@{}}
+\toprule
+Task & Budget & Train domain & Targets & Hypothesis \\
+\midrule
+FetchReach & $2\cdot10^5$ & \texttt{reach\_all} (robot, latency, noise) & robot of \texttt{real\_A}; gain $0.3$; 1/2-step delay; $4\times$ obs.\ noise & negative control: $\Delta\approx 0$ (no contact; the mocap weld absorbs arm dynamics) \\
+FetchPush & $10^6$ & \texttt{peng\_all} & \texttt{real\_A..E}, \texttt{drake\_*} & moderate: only friction, delay and noise matter \\
+FetchSlide & $2\cdot10^6$ & \texttt{slide\_all} (friction $\times[0.5,2]$) & friction $\times1.3, 0.6, 1.8, 0.3$ (outside), $+$delay & large: the puck is out of reach after the hit, so the outcome is set by friction (sliding distance $0.84$\,m at nominal friction, $0.29$\,m at $\times3$) \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\paragraph{Friction combination in MuJoCo.} MuJoCo combines the friction of two contacting geoms with a
+$\max$. In FetchPush the table has friction $1$, so setting the puck friction below $1$ has \emph{no} effect
+on the puck--table contact. We checked it: the contact friction stays at $1.0$ when the puck geom is set to $0.1$.
+In practice, the Push range $[0.1,5]$ is effectively $[1,5]$, and \texttt{real\_B}/\texttt{real\_C} are not slippery.
+For Slide, \texttt{puck\_friction} is therefore a \emph{multiplier} applied to the puck \emph{and} the table
+(\texttt{friction\_on\_table}). Push keeps the old behaviour so that the existing results remain comparable.
+Drake applies friction to both bodies, which explains part of the MuJoCo/Drake differences.
+
+\paragraph{First results (Kaggle, 200 evaluation episodes).}
+\begin{center}
+\begin{tabular}{@{}l l c c c c c@{}}
+\toprule
+Task & Agent (seeds) & nominal & target 1 & target 2 & hard targets & $\Delta$ (best target) \\
+\midrule
+Reach & all 3 agents (4 each) & 1.00 & 1.00 & 1.00 & 1.00 & $0$ (ceiling) \\
+Slide & \texttt{ff\_norand} (1) & \textbf{0.71} & 0.07 ($\times1.3$) & 0.06 ($\times1.8$) & $\le 0.09$ & -- \\
+Slide & \texttt{ff\_rand} (1) & 0.12 & \textbf{0.19} & \textbf{0.27} & $\le 0.10$ & $+0.22$ \\
+Slide & \texttt{lstm\_rand} (2) & 0.07 & 0.10 & 0.14 & $\le 0.05$ & $+0.09$ \\
+\bottomrule
+\end{tabular}
+\end{center}
+Reach has no gap to close. On Slide, the non-randomized policy collapses as soon as the friction changes by 30\%, and
+randomization buys robustness at the price of nominal performance. The Slide runs used $2\cdot10^6$ steps at 40 updates per
+collect and had not converged. The LSTM row in particular falls under the replay-ratio problem of
+Sec.~\ref{sec:budget}, so it has to be rerun at the new budget.
+
+% -----------------------------------------------------------------------------
+\subsection{Linear randomization curriculum (\texttt{main}: \texttt{lstm\_ramp})}
+% -----------------------------------------------------------------------------
+Instead of sampling from the full $\rho_\mu$ from the first episode, the domain is scaled from the nominal simulator
+($\alpha=0$) to \texttt{peng\_all} ($\alpha=1$) over the stage:
+\begin{equation}
+  \alpha(t) = \alpha_0 + (\alpha_1-\alpha_0)\min\!\Big(1,\frac{t-t_0}{T_{\text{ramp}}}\Big),\qquad
+  b(\alpha) = \begin{cases} \exp\big((1-\alpha)\log x^{\text{nom}} + \alpha\log b\big) & \text{log-uniform range}\\
+  x^{\text{nom}} + \alpha\,(b - x^{\text{nom}}) & \text{otherwise}\end{cases}
+\end{equation}
+Here $b$ is each bound of a range (and each fixed value). For the timestep jitter, whose nominal is ``no jitter'', the rate
+$\lambda$ is divided by $\alpha$, so that the mean extra delay scales linearly. Unlike ADR, the schedule is fixed in advance and
+does not depend on the agent's success. The two curricula cannot be combined in one stage.
+
+% -----------------------------------------------------------------------------
+\subsection{Training budget and the recurrent critic}\label{sec:budget}
+% -----------------------------------------------------------------------------
+Every LSTM run at the initial budget ($10^6$ steps, $U=40$ updates per 4 collected episodes) stayed at chance level
+($\approx 0.07$): the reference \texttt{lstm\_rand}, all seven stabilizer ablations, and even \texttt{lstm\_norand} on the
+nominal domain. The diagnosis combines our runs and those on \texttt{main} (seed 0 unless stated, 200 episodes):
+\begin{center}
+\begin{tabular}{@{}l c c c c c c c@{}}
+\toprule
+Run & critic & steps & $U$ & updates & nominal & \texttt{peng\_all} & \texttt{real\_D} \\
+\midrule
+\texttt{lstm\_rand} & LSTM & 1M & 40 & 200k & 0.07 & 0.06 & 0.07 \\
+\texttt{lstm\_rand\_5M} (2 seeds) & LSTM & 5M & 40 & 1M & 0.07 & 0.06 & 0.07 \\
+\texttt{lstm\_norand} (nominal) & LSTM & 1M & 40 & 200k & 0.10 & 0.06 & 0.07 \\
+\texttt{lstm\_norand\_ffcritic} (nominal) & FF & 1M & 40 & 200k & \textbf{0.995} & 0.755 & 0.365 \\
+\texttt{lstm\_rand\_ffcritic} & FF & 1M & 40 & 200k & 0.07 & 0.055 & 0.065 \\
+\texttt{lstm\_rand\_long} & LSTM & 4M & \textbf{10} & 200k & \textbf{1.00} & \textbf{0.945} & \textbf{0.92} \\
+\bottomrule
+\end{tabular}
+\end{center}
+\begin{itemize}
+  \item More data alone does not help: 5M steps at $U=40$ never take off. More gradient updates do not help either:
+        \texttt{lstm\_rand\_long} takes off after $\approx130$k updates, fewer than the failed 1M runs performed.
+  \item The \emph{recurrent critic} fails at a high update-to-data ratio. A feed-forward critic learns at $U=40$, and the recurrent
+        critic learns at $U=10$. A plausible, untested mechanism: through the history, the recurrent critic can memorize replayed
+        episodes that are reused too often.
+  \item Peng's ratio is lower still: $\approx 8000$ updates of 128 episodes for $\approx10^8$ samples.
+  \item \textbf{Budget adopted for every LSTM experiment: $4\cdot10^6$ steps, $U=10$} ($\approx4$\,h on a T4). With it, the
+        randomized LSTM closes the \texttt{real\_D} gap (0.92 vs.\ 0.29--0.38 for \texttt{ff\_norand}). It does not help on
+        the unmodelled delay \texttt{real\_E} (0.32 vs.\ 0.41--0.50), as expected.
+  \item Randomizing from the first episode is a second, separate obstacle at $U=40$: \texttt{ff\_rand} and
+        \texttt{lstm\_rand\_ffcritic} also stay at chance level at 1M steps.
+\end{itemize}
+
+% =============================================================================
+\section{Summary of the experiments}
+% =============================================================================
+\begin{table}[ht]
+\centering
+\small
+\begin{tabularx}{\textwidth}{@{}l X X l@{}}
+\toprule
+Branch & Configs & Question & Launcher mode \\
+\midrule
+\texttt{main} & \texttt{lstm\_rand}, \texttt{ff\_rand}, \texttt{ff\_hist\_rand}, \texttt{ff\_norand} & Peng Table II: do memory and randomization help transfer? & \texttt{table2} \\
+\texttt{main} & \texttt{ablation\_fixed\_\{timestep, link\_mass, friction\}}, \texttt{\_no\_obs\_noise} & Peng Table III: which randomized parameters matter? & \texttt{ablation} \\
+\texttt{main} & \texttt{ideal2rand}, \texttt{curriculum}, \texttt{finetune}, \texttt{lstm\_ramp} & Josifovski et al.\ training strategies; linear curriculum & \texttt{strategies} \\
+\texttt{main} & \texttt{lstm\_rand\_long}, \texttt{lstm\_rand\_5M}, \texttt{*\_ffcritic} & training budget and recurrent vs.\ feed-forward critic & -- \\
+\texttt{ablation-tricks} & \texttt{lstm\_rand\_no\_\{td3, norm, randeps, clipl2, gradclip\}}, \texttt{\_plain}, \texttt{\_plain\_plus\_norm} & what does each stabilizer contribute? & \texttt{tricks} \\
+\texttt{tasks} & \texttt{\{reach, slide\}\_\{ff\_norand, ff\_rand, lstm\_rand\}} & does the gain from randomization depend on the task? & \texttt{tasks} \\
+\texttt{optim} & \texttt{lstm\_adr}, \texttt{lstm\_rand\_auxmu}, \texttt{lstm\_rand\_ln}, \texttt{lstm\_rand\_ln\_utd} & learned ranges, explicit identification, more stable/faster learning & \texttt{optim} \\
+\bottomrule
+\end{tabularx}
+\caption{Experiments. Every run is evaluated with the same fixed-seed episodes on the simulation domains, the
+pseudo-real targets and, for Push, the Drake engine. Results are reported as mean $\pm$ std over training seeds.}
+\end{table}
+
+\paragraph{Protocol.} 200 evaluation episodes per domain with common random numbers (seed $12345+e$), success measured
+at the last step, learning curves every 25k steps on \texttt{nominal}, \texttt{peng\_all} and the targets. All variants of a
+comparison share the same budget and hyper-parameters (\texttt{PROFILE=''}). Only the studied factor changes.
+
+\paragraph{Known limitations.} Cartesian mocap control instead of joint position control (link masses and joint damping
+have little effect). $T=50$ instead of $100$. A $5$\,cm instead of $7$\,cm threshold. The friction-combination issue described
+above. Only 1--2 seeds for the extensions, because of the Kaggle GPU budget. The stabilizer ablation and the
+Table~III ablations run at $10^6$ steps / $U=40$ are uninformative (Sec.~\ref{sec:budget}) and must be rerun at
+$4\cdot10^6$ / $U=10$.
+
+\end{document}
