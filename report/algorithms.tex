@@ -67,7 +67,7 @@ $\mu$ directly (asymmetric actor--critic).
 
 \paragraph{Setting of this reproduction.} The setting is FetchPush-v4 (MuJoCo), with $T=50$ steps of
 $0.04$\,s, Cartesian end-effector deltas through a mocap weld, success threshold $\varepsilon=5$\,cm, and 9
-groups of randomized parameters (23 values). There is no real robot. The ``real world'' is
+groups of randomized parameters (23 values), extended by 3 contact parameters for the Drake transfer (Sec.~\ref{sec:drake}). There is no real robot. The ``real world'' is
 (i) fixed unseen domains \texttt{real\_A}--\texttt{real\_E} of the same simulator, and (ii) the same scene
 simulated by a different physics engine (\textbf{Drake}).
 
@@ -512,7 +512,82 @@ Run & critic & steps & $U$ & updates & nominal & \texttt{peng\_all} & \texttt{re
         the unmodelled delay \texttt{real\_E} (0.32 vs.\ 0.41--0.50), as expected.
   \item Randomizing from the first episode is a second, separate obstacle at $U=40$: \texttt{ff\_rand} and
         \texttt{lstm\_rand\_ffcritic} also stay at chance level at 1M steps.
+  \item \textbf{The stabilizers are needed} (test on \texttt{main} at the working budget, 4M / $U=10$). Peng's plain RDPG
+        (\texttt{lstm\_rand\_plain\_long}: nominal 0.05, \texttt{peng\_all} 0.045) and plain RDPG with input normalization only
+        (\texttt{lstm\_rand\_plain\_plus\_norm\_long}: 0.065 / 0.055) never leave chance. The critic does not diverge: $Q$ stays
+        in $[-21,-5]$. So at least one of the other stabilizers is essential: TD3, random actions, target clipping, or gradient
+        clipping. We did not test which one.
 \end{itemize}
+
+% -----------------------------------------------------------------------------
+\subsection{Drake as the real world: contact randomization (branch \texttt{drake-gap})}\label{sec:drake}
+% -----------------------------------------------------------------------------
+\paragraph{Drake as ``reality''.} The FetchPush scene is rebuilt in Drake from its MJCF (\texttt{s2r/drake\_fetch.py}). The
+arm is driven by damped least-squares IK and an implicit joint PD controller instead of the mocap weld, and the contact
+is hydroelastic (SAP solver). The episodes are the same as in MuJoCo (same RNG calls). The targets \texttt{drake\_A..E} are
+\texttt{real\_A..E} without the table offset and the puck damping, which Drake does not support.
+
+\paragraph{First test: no gain.} \texttt{lstm\_rand\_long} (\texttt{peng\_all}) transfers to Drake no better than the
+non-randomized FF policy: \texttt{drake\_nominal} 0.865 vs.\ 0.85, and \texttt{drake\_D} 0.255 vs.\ 0.425. Recorded
+trajectories (\texttt{scripts/drake\_diag.py}, replayed in MuJoCo by \texttt{scripts/render\_traj.py}) show the cause. In
+Drake the 5\,cm box \emph{tips over} in 70\% of \texttt{drake\_nominal} episodes, against 7.5\% in MuJoCo. MuJoCo's soft
+contact lets the box slide. The gap is therefore a contact-model gap, outside the randomized family.
+
+\paragraph{System identification, then a wider randomization.} A sweep over MuJoCo contact settings (30 episodes per
+setting) found that stiff contact with an elliptic friction cone reproduces the tipping. Moving the table and the box
+centre of mass had little effect. Three parameters are added to $\mu$, which becomes 29-D; they form domain \texttt{peng\_contact}:
+\begin{center}
+\small
+\begin{tabular}{@{}l l l@{}}
+\toprule
+Parameter & Range & Effect in MuJoCo \\
+\midrule
+\texttt{contact\_hardness} $h$ & $\mathcal{U}[0,1]$ & box/table \texttt{solref} $\tau = \tau_0\,(2\Delta t/\tau_0)^h$ ($0.02\to0.004$\,s), \texttt{solimp} $0.9/0.95\to0.99/0.999$ \\
+\texttt{friction\_cone} & $\{0,1\}$ & pyramidal (FetchPush) or elliptic cone (closer to Coulomb) \\
+\texttt{finger\_friction} & $\times[1,3]$ log & sliding friction of the two finger geoms \\
+\bottomrule
+\end{tabular}
+\end{center}
+\texttt{lstm\_contact} is \texttt{lstm\_rand\_long} trained on \texttt{peng\_contact}, with \texttt{friction\_on\_table} so that
+a friction below 1 is really active. \texttt{lstm\_contact\_delay} also randomizes a 0--2 step action delay.
+
+\begin{table}[ht]
+\centering
+\small
+\begin{tabular}{@{}l c c c c@{}}
+\toprule
+Drake domain & FF no-rand (1M) & \texttt{lstm\_rand\_long} & \textbf{\texttt{lstm\_contact}} & \texttt{lstm\_contact\_delay} \\
+\midrule
+\texttt{drake\_nominal} & 0.850 & 0.865 & \textbf{0.940} & 0.710 \\
+\texttt{drake\_A} (miscalibrated robot) & 0.995 & 1.000 & 0.970 & 0.860 \\
+\texttt{drake\_B} (slippery) & 0.665 & 0.700 & \textbf{0.960} & 0.810 \\
+\texttt{drake\_C} (slippery, soft gain, 1-step delay) & 0.320 & 0.360 & \textbf{0.825} & 0.760 \\
+\texttt{drake\_D} (friction 3) & 0.425 & 0.255 & 0.390 & 0.340 \\
+\texttt{drake\_E} (2-step delay) & 0.430 & 0.315 & \textbf{0.795} & 0.790 \\
+\midrule
+mean & 0.61 & 0.58 & \textbf{0.81} & 0.71 \\
+\bottomrule
+\end{tabular}
+\caption{Success in Drake (seed 0, 200 episodes per domain, standard error 0.02--0.035). The three LSTM runs share
+the architecture and the budget (4M steps, $U=10$); they differ only in the training domain.}
+\label{tab:drake}
+\end{table}
+
+\begin{itemize}
+  \item \textbf{Putting the dominant unmodelled effect into the randomization closes most of the gap} (mean 0.58 $\to$ 0.81).
+        This is the sim-to-real loop of Peng et al.: randomization only helps for what it covers.
+  \item The policy does not avoid tipping. The box still tips in 95\% of \texttt{drake\_nominal} episodes, but the policy now
+        completes the push anyway. In MuJoCo, stiff samples make the box tip too (93\% on \texttt{mjtwin\_D}, the MuJoCo
+        twin of \texttt{drake\_D}), so this skill can be learned in simulation.
+  \item \texttt{drake\_D} is still unsolved. In failures, the tipped box gets stuck under the fingers (median motion 5\,cm).
+  \item Adding the action delay hurts at this budget: the larger domain is learned more slowly, and the final training
+        success is 0.46 vs.\ 0.62. Only the delayed targets benefit (MuJoCo \texttt{real\_E} 0.86 vs.\ 0.605).
+  \item There is a small cost in MuJoCo: \texttt{real\_C} drops from 1.00 to 0.80, partly because friction below 1 is now active.
+\end{itemize}
+
+\paragraph{Table II with Drake as the real world (in progress).} The other architectures are trained with the same domain
+and budget: \texttt{ff\_contact} (\texttt{recurrent: false}) and \texttt{ff\_hist\_contact} (8-step history). A second seed
+of \texttt{lstm\_contact} is also running. FF no-rand is the existing pilot. All are evaluated on \texttt{drake\_*}.
 
 % =============================================================================
 \section{Summary of the experiments}
@@ -531,6 +606,9 @@ Branch & Configs & Question & Launcher mode \\
 \texttt{ablation-tricks} & \texttt{lstm\_rand\_no\_\{td3, norm, randeps, clipl2, gradclip\}}, \texttt{\_plain}, \texttt{\_plain\_plus\_norm} & what does each stabilizer contribute? & \texttt{tricks} \\
 \texttt{tasks} & \texttt{\{reach, slide\}\_\{ff\_norand, ff\_rand, lstm\_rand\}} & does the gain from randomization depend on the task? & \texttt{tasks} \\
 \texttt{optim} & \texttt{lstm\_adr}, \texttt{lstm\_rand\_auxmu}, \texttt{lstm\_rand\_ln}, \texttt{lstm\_rand\_ln\_utd} & learned ranges, explicit identification, more stable/faster learning & \texttt{optim} \\
+\texttt{main} & \texttt{lstm\_rand\_plain\_long}, \texttt{lstm\_rand\_plain\_plus\_norm\_long} & are the stabilizers needed at the working budget? (yes) & -- \\
+\texttt{drake-gap} & \texttt{lstm\_contact}, \texttt{lstm\_contact\_delay} & does randomizing the contact model close the MuJoCo$\to$Drake gap? & -- \\
+\texttt{main} & \texttt{lstm\_contact}, \texttt{ff\_contact}, \texttt{ff\_hist\_contact}, FF no-rand & Peng Table II with Drake as the real world & Kaggle notebooks \\
 \bottomrule
 \end{tabularx}
 \caption{Experiments. Every run is evaluated with the same fixed-seed episodes on the simulation domains, the
@@ -545,6 +623,8 @@ comparison share the same budget and hyper-parameters (\texttt{PROFILE=''}). Onl
 have little effect). $T=50$ instead of $100$. A $5$\,cm instead of $7$\,cm threshold. The friction-combination issue described
 above. Only 1--2 seeds for the extensions, because of the Kaggle GPU budget. The stabilizer ablation and the
 Table~III ablations run at $10^6$ steps / $U=40$ are uninformative (Sec.~\ref{sec:budget}) and must be rerun at
-$4\cdot10^6$ / $U=10$.
+$4\cdot10^6$ / $U=10$. Drake differs from MuJoCo by more than the contact model: the controller (IK + joint PD vs.\ mocap weld)
+and the friction combination also differ. So Drake is a proxy for a real robot, not a substitute. \texttt{drake\_D} is
+still unsolved (Sec.~\ref{sec:drake}).
 
 \end{document}
