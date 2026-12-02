@@ -1,0 +1,9 @@
+run,seed,path,domain,success,success_se,ret,final_dist,n
+ff_hist_contact,0,/home/ae-rys/Documents/Info/MVA/pytorch_MVA2026/Robotics/Robotics_project/runs/ff_hist_contact/seed0,nominal,0.975,0.011039701082909808,-17.24,0.029332398675448408,200
+ff_hist_contact,0,/home/ae-rys/Documents/Info/MVA/pytorch_MVA2026/Robotics/Robotics_project/runs/ff_hist_contact/seed0,peng_contact,0.96,0.01385640646055102,-13.995,0.032123937815444835,200
+ff_hist_contact,0,/home/ae-rys/Documents/Info/MVA/pytorch_MVA2026/Robotics/Robotics_project/runs/ff_hist_contact/seed0,drake_nominal,0.92,0.019183326093250876,-20.3,0.039065844054910585,200
+ff_hist_contact,0,/home/ae-rys/Documents/Info/MVA/pytorch_MVA2026/Robotics/Robotics_project/runs/ff_hist_contact/seed0,drake_A,0.86,0.024535688292770592,-22.985,0.040584836354078814,200
+ff_hist_contact,0,/home/ae-rys/Documents/Info/MVA/pytorch_MVA2026/Robotics/Robotics_project/runs/ff_hist_contact/seed0,drake_B,0.965,0.012995191418367028,-15.925,0.03539895309741577,200
+ff_hist_contact,0,/home/ae-rys/Documents/Info/MVA/pytorch_MVA2026/Robotics/Robotics_project/runs/ff_hist_contact/seed0,drake_C,0.695,0.03255572146336186,-28.885,0.0725199515044945,200
+ff_hist_contact,0,/home/ae-rys/Documents/Info/MVA/pytorch_MVA2026/Robotics/Robotics_project/runs/ff_hist_contact/seed0,drake_D,0.465,0.03526861210765175,-35.645,0.1344707071278659,200
+ff_hist_contact,0,/home/ae-rys/Documents/Info/MVA/pytorch_MVA2026/Robotics/Robotics_project/runs/ff_hist_contact/seed0,drake_E,0.84,0.025922962793631443,-29.41,0.04274550309804845,200
