@@ -1,0 +1,10 @@
+# Table II "FF" at the LSTM budget (lstm_rand_long: 4M steps, 10 updates/collect, eval every 1e5).
+# ff_rand = lstm_rand with recurrent: false, so FF and LSTM differ only in memory.
+inherit: ff_rand.yaml
+name: ff_rand_long
+algo:
+  updates_per_collect: 10
+stages:
+  - {domain: peng_all, timesteps: 4e6}
+eval:
+  freq: 1e5

@@ -1,0 +1,6 @@
+# Table II "FF + Hist" under the Drake-calibrated randomization: ff_contact + 8 past states/actions (Peng).
+# Kaggle runs it as ff_contact with --set env.history=8 --name ff_hist_contact (kaggle/s2r_kaggle_ffhist.ipynb);
+# this file is the equivalent config for local runs.
+inherit: ff_contact.yaml
+name: ff_hist_contact
+env: {history: 8}
