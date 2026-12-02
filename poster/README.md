@@ -45,7 +45,7 @@ If `ff_contact` / `ff_hist_contact` get several seeds, report mean ± std (as Pe
 Text that also changes when these runs finish:
 - Box 4, row "Seeds": "1 so far (seed 1 running)" (row removed for space; the footer says "seed 0 unless stated").
 - Box 10, history: add the outcome of the Table II runs.
-- Take-home and box 7 cite the seed-0 numbers (0.58, 0.61, 0.81): update if seed 1 differs a lot.
+- Take-home and box 7 cite the seed-0 numbers (0.58, 0.63, 0.81): update if seed 1 differs a lot.
 
 ### Bar chart update
 
@@ -64,7 +64,7 @@ python poster/scripts/make_figures.py
 | Figure | Script | Data |
 |---|---|---|
 | `figures/fig_budget.pdf` | `scripts/make_figures.py` | `data/curves_nominal.csv` (nominal success every 25k/100k steps, 50 episodes; copied with `--extract` from the `eval.csv` of `lstm_rand`, `lstm_norand`, `lstm_rand_long` seed 0 in the `ablation-tricks` worktree, and `lstm_contact` from `drake-gap`) |
-| `figures/fig_drake_bars.pdf` | `scripts/make_figures.py` | `results/rdpgff_norand_1M_drake.csv`, `results/lstm_rand_long_drake.csv`, `results/contact_drake.csv` (+ `results/table2_drake.csv` when it exists) |
+| `figures/fig_drake_bars.pdf` | `scripts/make_figures.py` | `results/ff_norand_drake.csv` (4 seeds), `results/lstm_rand_long_drake.csv`, `results/contact_drake.csv` (+ `results/table2_drake.csv` when it exists) |
 | `figures/fig_tasks.pdf` | `scripts/make_figures.py` | `results/tasks_reach.csv`, `results/tasks_slide.csv`, `results/tasks_slide_lstm.csv`, `results/rdpgff_norand_1M_{drake,realBC,realDE}.csv`, `results/lstm_rand_long_drake.csv` |
 | `figures/strip_*.png` | `scripts/render_strips.py` | `results/drake_traj/*.npz` (40-episode diagnostics of `scripts/drake_diag.py`), replayed in a MuJoCo FetchPush mirror like `scripts/render_traj.py`. Episode 3 for `drake_nominal`, episode 0 for friction 3 (`mjtwin_D` / `drake_D`), frames t = 0, 12, 25, 37, 50 |
 | `figures/tasks_frames.png` | `scripts/render_strips.py tasks` | `gym.make('Fetch{Reach,Push,Slide}-v4')` reset frames (seed 3) |

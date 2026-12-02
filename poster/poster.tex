@@ -89,7 +89,7 @@
 \color{black}\large
 \textbf{Take-home.} Peng's recipe (LSTM policy, omniscient critic, RDPG + HER, dynamics randomization) learns FetchPush
 with \textbf{25$\times$ fewer samples}, but only at a \textbf{low replay ratio} and with \textbf{added stabilizers}.
-In another physics engine (Drake), Peng's randomization alone does \textbf{not} transfer (mean success 0.58, vs 0.61 for a policy trained
+In another physics engine (Drake), Peng's randomization alone does \textbf{not} transfer (mean success 0.58, vs 0.63 for a policy trained
 without it). Also randomizing the \textbf{contact} effects found by system identification raises it to \textbf{0.81}.
 \end{tcolorbox}
 \end{tcolorbox}
@@ -239,7 +239,7 @@ Pushed box & slides & \textbf{tips over} \\
 \centering
 \begin{tikzpicture}[node distance=4mm and 5mm]
   \node[st] (n1) {\textbf{1. Train} the LSTM on Peng's ranges (\run{lstm\_rand\_long}).};
-  \node[st, right=of n1, draw=cBad, fill=cBad!7, very thick] (n2) {\textbf{2. Drake: fails.} Mean 0.58, no better than no rand.\ (0.61). The box tips over.};
+  \node[st, right=of n1, draw=cBad, fill=cBad!7, very thick] (n2) {\textbf{2. Drake: fails.} Mean 0.58, no better than no rand.\ (0.63). The box tips over.};
   \node[st, below=of n2] (n3) {\textbf{3. System ID:} replay Drake episodes in MuJoCo, contact sweep $\Rightarrow$ the \textbf{contact model} is the gap.};
   \node[st, left=of n3] (n4) {\textbf{4. Randomize contact:} hardness, friction cone, finger friction; friction ${<}\,1$ made active.};
   \node[st, below=of n4, draw=cGood, fill=cGood!7, very thick] (n5) {\textbf{5. Drake: works.} Mean \textbf{0.81} (\run{lstm\_contact}).};
@@ -253,10 +253,11 @@ Pushed box & slides & \textbf{tips over} \\
 \begin{pbox}{8\quad Results in Drake: our Table II, next to Peng's}
 \begin{minipage}[t]{0.555\linewidth}\vspace{0pt}
 % Peng: Table II (1710.06537v3.pdf, p. 7). Ours: results/contact_drake.csv, results/contact_mujoco.csv,
-% results/rdpgff_norand_1M_drake.csv, results/lstm_rand_long_drake.csv (200 episodes per domain, seed 0).
+% results/ff_norand_drake.csv (4 seeds, 100 ep), results/lstm_rand_long_drake.csv (200 episodes per domain, seed 0).
 % Drake mean = mean over drake_nominal, drake_A..E:
 %   lstm_contact   (0.94+0.97+0.96+0.825+0.39+0.795)/6 = 0.813
-%   FF no rand.    (0.85+0.995+0.665+0.32+0.425+0.43)/6 = 0.614
+%   FF no rand.    per-seed means 0.645, 0.66, 0.568, 0.658 -> 0.633 +- 0.044; drake_nominal 0.855 +- 0.048
+%   MuJoCo nominal 1.00 (CLAUDE.md, Table II at 1M, 4 seeds)
 %   lstm_rand_long (0.865+1.0+0.70+0.36+0.255+0.315)/6 = 0.583
 {\small\setlength{\tabcolsep}{3.2pt}
 \begin{tabular}{@{}l c c c c@{}}
@@ -268,15 +269,15 @@ Sim, randomized & \pe{0.91}{.03} & \pe{0.83}{.04} & \pe{0.87}{.03} & \pe{0.51}{.
 Real robot & \pe{0.89}{.06} & \pe{0.67}{.14} & \pe{0.70}{.10} & \pe{0.00}{.00} \\
 \midrule
 \multicolumn{5}{@{}l}{\textit{Ours: real world = Drake; Peng + contact rand.; seed 0 / seed 1}} \\
-MuJoCo, nominal & 0.985 / \TBD & \TBD & \TBD & 0.995$^\dagger$ \\
-Drake, nominal & 0.94 / \TBD & \TBD & \TBD & 0.85$^\dagger$ \\
-\textbf{Drake, mean (6)} & \textbf{0.81} / \TBD & \TBD & \TBD & 0.61$^\dagger$ \\
+MuJoCo, nominal & 0.985 / \TBD & \TBD & \TBD & 1.00$^\dagger$ \\
+Drake, nominal & 0.94 / \TBD & \TBD & \TBD & \pe{0.86}{.05}$^\dagger$ \\
+\textbf{Drake, mean (6)} & \textbf{0.81} / \TBD & \TBD & \TBD & \pe{0.63}{.04}$^\dagger$ \\
 \midrule
 \multicolumn{5}{@{}l}{\textit{Ours, Peng's ranges only (zero-shot transfer)}} \\
 Drake, mean (6) & 0.58 & \textendash & \textendash & \textendash \\
 \bottomrule
 \end{tabular}}\par\vspace{1.2mm}
-{\footnotesize $^\dagger$\,FF trained on nominal only, 1M steps, 40 upd/collect. 200 episodes per domain (s.e.\ ${\le}\,0.035$).
+{\footnotesize $^\dagger$\,FF trained on nominal only, 1M steps, 40 upd/collect, mean\,$\pm$\,std over 4 seeds (100 ep.). Others: 200 episodes per domain (s.e.\ ${\le}\,0.035$).
 Drake domains: nominal and A\textendash E, fixed unseen dynamics (B: friction 0.15; C: friction 0.08 + 40\,ms delay;
 D: friction 3; E: 80\,ms delay).\par}
 \end{minipage}\hfill

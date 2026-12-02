@@ -127,7 +127,7 @@ def fig_budget():
 
 
 def load_drake():
-    parts = [pd.read_csv(RES / "rdpgff_norand_1M_drake.csv").assign(run="ff_norand"),
+    parts = [pd.read_csv(RES / "ff_norand_drake.csv"),  # 4 seeds (Table II ff_norand, 1M)
              pd.read_csv(RES / "lstm_rand_long_drake.csv"),
              pd.read_csv(RES / "contact_drake.csv")]
     extra = RES / "table2_drake.csv"
@@ -163,7 +163,7 @@ def fig_drake_bars():
         ax.bar(x + (i - (len(runs) - 1) / 2) * w, vals, width=w * 0.92, color=C[r], label=lab,
                yerr=errs, error_kw=dict(lw=0.6, capsize=0, ecolor=C["ink"]), zorder=3)
         ax.text(x[-1] + (i - (len(runs) - 1) / 2) * w, vals[-1] + 0.02, f"{vals[-1]:.2f}", ha="center", va="bottom",
-                fontsize=6.5, color=C["ink"], rotation=90)
+                fontsize=6.5, color=C["ink"], rotation=90, zorder=5, bbox=dict(fc="white", ec="none", pad=0.6))
     ax.axhline(0.89, color=C["ink"], lw=0.9, ls="--", zorder=4)
     from matplotlib.lines import Line2D
     ax.axvline(x[-1] - 0.67, color=C["grid"], lw=0.8)
