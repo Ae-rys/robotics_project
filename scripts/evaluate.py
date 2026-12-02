@@ -7,6 +7,9 @@
     python scripts/evaluate.py runs/ff_norand --domains nominal drake_nominal drake_A drake_D --out results/drake.csv
         # drake_* domains run in a second physics engine (Drake, s2r/drake_fetch.py), ~3x slower than MuJoCo
 
+    python scripts/evaluate.py runs/reach_* runs/slide_* --domains auto --out results/tasks.csv
+        # other tasks: each run on the eval domains of its own config (reach_real_*, slide_real_*)
+
 Each episode uses seed (base_seed + i) for every model => common random numbers across models.
 """
 
@@ -31,14 +34,17 @@ def _eval_one(args):
     from s2r.runs import load_run
 
     model, cfg = load_run(run_dir)
-    res = evaluate_domains(model, cfg["env"], {d: d for d in domains}, episodes, seed=seed)
+    if domains == ["auto"]:  # each run on its own config's domains (mixed tasks: Push / Reach / Slide)
+        domains = cfg.get("final_eval", {}).get("domains") or cfg["eval"]["domains"]
+    res =evaluate_domains(model, cfg["env"], {d: d for d in domains}, episodes, seed=seed)
     return [dict(run=cfg["name"], seed=cfg["seed"], path=str(run_dir), domain=d, **r) for d, r in res.items()]
 
 
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("runs", nargs="+", help="run dirs or glob patterns (relative to project root)")
-    p.add_argument("--domains", nargs="+", default=["nominal", "peng_all", "real_A", "real_B", "real_C", "real_D", "real_E"])
+    p.add_argument("--domains", nargs="+", default=["nominal", "peng_all", "real_A", "real_B", "real_C", "real_D", "real_E"],
+                   help="domain names, or 'auto' = each run's own eval domains (needed for Reach/Slide runs)")
     p.add_argument("--episodes", type=int, default=200)
     p.add_argument("--seed", type=int, default=777)
     p.add_argument("--workers", type=int, default=4)

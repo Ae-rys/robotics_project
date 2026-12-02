@@ -26,7 +26,7 @@ uv pip install --python .venv/bin/python -r requirements.txt --extra-index-url h
 s2r/domains.py      dynamics parameters (PARAMS), domain specs, sampling of mu, configs/domains.yaml loader
 s2r/wrappers.py     SimToRealWrapper (applies mu to the MuJoCo model, random action timestep, obs noise,
                     action delay); HistoryWrapper (FF + Hist)
-s2r/envs.py         make_env / make_vec_env / set_domain
+s2r/envs.py         make_env / make_vec_env / set_domain; TASK_DEFAULTS (Push / Slide / Reach)
 s2r/rdpg.py         recurrent agent: LSTM actor/critic (Peng Fig. 4), RDPG + episode-level HER,
                     omniscient critic, own training loop (train_rdpg). Hyper-parameters: DEFAULTS
 s2r/evaluation.py   run_episodes (calls model.reset_state() per episode if present), evaluate_domains,
@@ -35,14 +35,16 @@ s2r/config.py       YAML experiment configs with `inherit:` and `--set a.b=value
 s2r/runs.py         find/load trained runs
 s2r/drake_fetch.py  FetchPush rebuilt in Drake (second engine as pseudo-"real"): MJCF conversion, DrakeFetchSim
                     (joint PD + IK), DrakeFetchPushEnv (same obs/goal/reward/RNG as FetchPush-v4), domain wrapper
-configs/domains.yaml          all named domains: nominal, peng_all, ablations, single-factor, real_A/B/C
+configs/domains.yaml          all named domains: nominal, peng_all, ablations, single-factor, real_A..E, drake_*,
+                              reach_* / slide_* (other tasks)
 configs/experiments/*.yaml    one file per experiment (all inherit base.yaml; lstm_* / ablation_* inherit lstm_rand.yaml)
 scripts/train.py              train one config x seed  -> runs/<name>/seed<k>/
 scripts/evaluate.py           evaluate runs on domains -> results/*.csv
 scripts/sweep.py              success vs one parameter -> results/sweep_<param>.csv
-scripts/plot.py               curves | takeoff | bars | sweep  -> figures/*.png (+ markdown table)
+scripts/plot.py               curves | takeoff | bars | sweep | taskgain  -> figures/*.png (+ markdown table)
 scripts/check_env.py          gap (Peng Fig. 5 analogue) | sample | render | video (side-by-side GIFs -> figures/videos/)
-scripts/run_experiments.sh    batch launcher (table2 | lstm | ablation | strategies | tricks), parallel; PROFILE=gpu, GPUS="0 1"
+scripts/run_experiments.sh    batch launcher (table2 | lstm | ablation | strategies | tricks | tasks[_reach|_slide]),
+                              parallel; PROFILE=gpu, GPUS="0 1"
 scripts/pack_for_kaggle.sh    zip the code for a Kaggle Dataset
 configs/profiles/{cpu,gpu}.yaml  hardware profiles merged with --profile
 kaggle/s2r_kaggle.ipynb       Kaggle GPU runner notebook
@@ -93,6 +95,66 @@ Deviations forced by FetchPush, to document in the report:
 - `action_delay` is **not** in Peng's set. It is used only in `real_C` and `real_E`, to model an *unmodelled* reality
   gap (the real robot always has effects that the randomization does not cover).
 
+## Tasks: Reach and Slide (does the randomization gain depend on the task?)
+
+Same pipeline, same RDPG hyper-parameters, only `env.id`, the budget and the domains change.
+
+| task | role | source domain | targets | budget |
+|---|---|---|---|---|
+| `FetchPush-v4` | main task | `peng_all` | `real_A..E`, `drake_*` | 1e6 |
+| `FetchReach-v4` | **negative control**: no object, randomization should give ~0 gain | `reach_all` | `reach_real_A..E` | 2e5 |
+| `FetchSlide-v4` | **friction-dominated**: puck hit towards a goal out of reach, gain expected large | `slide_all` | `slide_real_A..E` | 2e6 |
+
+- Configs: `<task>_ff_norand`, `<task>_ff_rand`, `<task>_lstm_rand` (`reach_*`, `slide_*`), inheriting `ff_norand` /
+  `ff_rand` / `lstm_rand`. `run_experiments.sh tasks | tasks_reach | tasks_slide`. Evaluate with
+  `evaluate.py runs/reach_* runs/slide_* --domains auto` (each run on its own config's domains), plot with
+  `plot.py taskgain results/table2.csv results/tasks.csv --tasks reach push slide` (Push runs = unprefixed names).
+- Per-task env defaults live in `s2r/envs.py: TASK_DEFAULTS` (unknown ids are refused). Adding
+  `FetchPickAndPlace-v4` = one entry there + domains + configs (its gripper is not blocked; untested).
+- **`puck_friction` is now a multiplier on the task's nominal object friction** (Push 1.0, so identical to the old
+  absolute value; Slide 0.1). Before this, the wrapper wrote the absolute value, so every Slide episode would
+  have had friction 1.0 (10x the real FetchSlide) even on `nominal`.
+- **MuJoCo combines friction with `max(geom1, geom2)`.** Push's table has friction 1.0, so in Push
+  **`puck_friction < 1` has no effect on the box-table contact** (checked on `d.contact.friction`): `real_B` (0.15)
+  and `real_C` (0.08) are *not* slippery in MuJoCo, and `peng_all` only randomizes friction in [1, 5]. This is
+  probably why real_A/B/C were "too easy" and why sweeps showed no effect below 1. Drake sets friction on box and
+  table, so drake_B/C really are slippery. Push keeps the old behaviour (`friction_on_table: false`) so that
+  existing results remain valid; set `env.friction_on_table: true` in new Push runs to fix it (changes results).
+  Slide uses `friction_on_table: true`: the same multiplier is applied to the table geom, so the contact friction
+  is exactly 0.1 x puck_friction.
+- Slide physics (scripted full-speed hit, `slide_all` comment in `configs/domains.yaml`): puck travel ≥ 1.25 m (off
+  the table) at x0.5, 0.84 m at x1, 0.52 m at x2, 0.29 m at x3; goals need 0.1-0.7 m. Puck mass has no effect (the
+  mocap gripper has infinite effective mass). Hence `slide_all` = `peng_all` with friction in [0.5, 2]x instead of
+  Peng's [0.1, 5]x (above ~x2 far goals become infeasible). Targets: `slide_real_A` (real_A robot + friction
+  x1.3), `B` slippery x0.6, `C` sticky x1.8 (inside), `D` "ice" x0.3 (outside), `E` = A + 1-step delay.
+- Reach: only robot-side factors exist (link mass, joint damping, controller gain, timestep, obs noise, delay).
+  `reach_all` = `peng_all` without the object/table factors. Targets: `reach_real_A` (real_A robot), `B` soft
+  controller gain 0.3 (outside [0.5, 2]), `C`/`D` 1/2-step delay, `E` 4x obs noise.
+- Targets for Reach/Slide are **not calibrated** on a trained policy yet (unlike real_D/E). After the first runs,
+  sweep `puck_friction` / `action_delay` / `controller_gain` on `<task>_ff_norand` and add new targets if needed
+  (never edit existing ones once results exist).
+- Hypotheses: Reach gain ≈ 0 everywhere (delays hurt rand and no-rand alike: not randomized); Slide gain > 0 on
+  `slide_real_B/C/D`, larger than on Push. LSTM vs FF on Slide is open: friction must be inferred to dose the hit,
+  but the hit happens early in the episode, so there is little history to infer it from.
+- Budgets: HER solves Reach in ~1-2e4 steps (`sanity_reach_rdpg`), 2e5 is a 10x margin. Slide is the hardest of
+  Push/Slide/PickAndPlace in the HER paper; Push here takes off at ~0.5M and saturates at ~0.7M, hence ≥ 2e6.
+- `RDPG.reward_fn` is checked against the env's own `compute_reward` at the start of every RDPG run.
+- Check (2026-11-29, Windows laptop, CPU): `reach_ff_norand` reaches nominal **1.00 after 10k steps**, and also 1.00
+  on **every** `reach_real_*` (20 ep), including the 80 ms delay and gain 0.3. So the Reach gain is ~0 by ceiling:
+  no gap to close. It still serves as the control (randomization must not *hurt*). For a non-trivial Reach gap,
+  sweep `action_delay` / `controller_gain` on a trained `reach_ff_norand` and add harder targets.
+- Smoke tests (4000 steps, all 6 task configs + `smoke_lstm`) pass end to end, including final eval and
+  `evaluate.py --domains auto`.
+- **First Kaggle results (2026-11-29, `kaggle/run_kernel.py`, 200 eval episodes)**, `results/tasks_{reach,slide}.csv`,
+  `figures/{curves_reach,curves_slide,taskgain}.png`:
+  - Reach, 3 configs x 4 seeds, 2e5 steps (CPU kernel, ~8.7 h for the 12 runs): **1.00 everywhere**. Gain = 0 by ceiling.
+  - Slide, FF, seed 0 only, 2e6 steps (T4, ~2.5 h per run). `ff_norand`: nominal 0.71 but 0.01-0.09 on every target,
+    even friction x1.3 (`slide_real_A` 0.07). `ff_rand`: nominal 0.12, `slide_real_A` 0.19, `slide_real_C` 0.27 (x1.8),
+    and still rising at 2e6 (not converged: give it 4e6+). Slide is extremely friction-sensitive; the randomized
+    policy trades nominal performance for robustness. Neither solves `slide_real_B` (x0.6) or `real_D` (x0.3).
+  - GIFs (local, `check_env.py video ... --cam-distance 1.6` for Slide): `figures/videos/{reach_ff_norand,
+    slide_ff_norand,slide_ff_rand}.gif` (gitignored).
+
 ## Drake "real world" (s2r/drake_fetch.py)
 
 - A domain with `engine: drake` runs in Drake instead of MuJoCo (`make_env` branches on it; `drake: {...}`
@@ -125,6 +187,12 @@ Deviations forced by FetchPush, to document in the report:
   0.25). drake_D has no table offset; it is hard because of friction itself (box tips over): friction 3 alone 0.56,
   drake_D 0.37 (100 ep, seed 12345). So the real_D "friction" target actually tests a table-height x friction
   interaction in MuJoCo.
+- **Contact randomization (branch drake-gap, 2026-12-02, `reports/2026-12-02_contact_randomization_drake.md`).**
+  `lstm_rand_long` (peng_all) does not transfer to Drake better than FF no-rand. Adding `contact_hardness`,
+  `friction_cone` and `finger_friction` to the randomization (`peng_contact`, config `lstm_contact`, 4M/10,
+  `friction_on_table`) gives, on Drake (200 ep), nominal 0.94, A 0.97, B 0.96, C 0.825, D 0.39, E 0.795, vs
+  lstm_rand_long 0.865, 1.0, 0.70, 0.36, 0.255, 0.315. The policy still tips the box but has learned to finish the
+  push anyway. drake_D is still unsolved. Adding action_delay (`lstm_contact_delay`) hurts at this budget.
 
 ## Recurrent agent (s2r/rdpg.py), design notes
 
@@ -133,8 +201,8 @@ Deviations forced by FetchPush, to document in the report:
   Peng. That is why per-timestep HER relabelling is valid: relabelling g does not change z_t.
 - Training unrolls whole stored episodes (T = 50) from a zero state with the actions **actually executed**
   (noisy) as a_{t-1}. The online step-by-step forward and the sequence forward are checked to agree.
-- Reward is recomputed in the buffer as -(||ag_{t+1} - g_t|| > distance_threshold). This matches FetchPush's
-  sparse reward; update `RDPG.reward_fn` if the env's reward changes.
+- Reward is recomputed in the buffer as -(||ag_{t+1} - g_t|| > distance_threshold), threshold read from the env.
+  This matches the sparse reward of every Fetch task; `train_rdpg` asserts it against `env.compute_reward`.
 - `recurrent_critic: false` keeps the LSTM actor but makes the critic feedforward, Q(s, g, a, mu) (asymmetric
   actor-critic). Not Peng (his critic is recurrent); with mu the critic input is close to Markov.
 - Beyond Peng's plain RDPG, these options are on by default for stability (all configurable): twin
@@ -243,6 +311,8 @@ Training is dominated by gradient updates, so a GPU helps a lot. The simulation 
 - `scripts/pack_for_kaggle.sh` creates `dist/s2r_code.zip`. Upload it as a Kaggle Dataset and run
   `kaggle/s2r_kaggle.ipynb`: install, smoke test, fps benchmark, `run_experiments.sh` with
   `GPUS="0 1" N_PARALLEL=2`, evaluate, plots, and `s2r_results.zip` to download.
+- Kaggle, other tasks: the "Other tasks" cells (`TASK_GROUP = tasks_reach | tasks_slide | tasks`) train, evaluate
+  with `--domains auto` and plot `taskgain`. Reach (2e5) is ~15-30 min per run; Slide (2e6) is ~2x a Push run.
 - Kaggle use: Table III ablations with `PROFILE=''` (same hyper-parameters as the local lstm_rand, which they are
   compared with). No checkpoint/resume: a run must finish within one 12 h session (benchmark cell first).
 - Kaggle limits: 4 CPU cores, 12 h per session, ~30 GPU-h per week. Use "Save & Run All" for long runs.
@@ -262,6 +332,8 @@ Training is dominated by gradient updates, so a GPU helps a lot. The simulation 
 6. Optional, closer to Peng: joint-space position control instead of mocap.
 7. Evaluate all Table II runs on `drake_*` as a second, physics-different "real world".
 8. Later, real robot: keep the same `evaluate.py` protocol.
+9. Other tasks (branch `tasks`): Reach (negative control) and Slide x (ff_norand, ff_rand, lstm_rand), then
+   `plot.py taskgain`. Later: FetchPickAndPlace; Push with `friction_on_table: true`.
 
 ### Tricks ablation and budget: first Kaggle results (2026-11-30/12-01, seed 0, `results/tricks_{a,b}.csv`, `results/lstm_diag.csv`)
 - **Every 1M-step LSTM run stayed at chance (~0.07)**: `lstm_rand` itself and all 7 ablations (no_td3, no_norm,

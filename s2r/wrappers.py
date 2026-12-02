@@ -1,4 +1,5 @@
-"""Gymnasium wrappers implementing dynamics randomization for FetchPush (MuJoCo bindings).
+"""Gymnasium wrappers implementing dynamics randomization for the MuJoCo Fetch tasks
+(FetchPush / FetchSlide / FetchReach; FetchPickAndPlace should work too, untested).
 
 ``SimToRealWrapper``  - samples ``mu`` from a domain at every reset and writes it into
                         the MuJoCo model; also handles per-step random action timestep,
@@ -19,18 +20,27 @@ from .domains import ARM_JOINTS, ARM_LINKS, PARAMS, sample_domain
 
 
 class SimToRealWrapper(gym.Wrapper):
-    """Dynamics randomization (Peng et al. 2018, Table I) on top of ``FetchPush-v4``.
+    """Dynamics randomization (Peng et al. 2018, Table I) on top of a gymnasium-robotics Fetch task.
+
+    ``puck_friction`` multiplies the task's nominal sliding friction of the object geom (1.0 in Push,
+    0.1 in Slide). MuJoCo combines two geoms' frictions with ``max``, so with the object alone a value
+    below the table's friction has no effect on the object-table contact. ``friction_on_table=True``
+    applies the same multiplier to the table geom(s), so that the contact friction really is
+    ``nominal * puck_friction`` (default for FetchSlide; off for FetchPush to keep its original
+    results, see CLAUDE.md "Tasks"). Object parameters are ignored when the task has no object (Reach).
 
     Parameters that are constant during an episode (masses, damping, friction, table height,
     controller gain, action delay, lambda) are drawn at ``reset``. The action timestep
     ``dt = dt0 + Exp(lambda)`` is redrawn at every ``step``, as is the observation noise.
     """
 
-    def __init__(self, env: gym.Env, domain: dict | None = None, seed: int | None = None):
+    def __init__(self, env: gym.Env, domain: dict | None = None, seed: int | None = None,
+                 friction_on_table: bool = False):
         super().__init__(env)
         u = env.unwrapped
         if not hasattr(u, "model") or not hasattr(u, "_mujoco_step"):
             raise TypeError("SimToRealWrapper needs a gymnasium-robotics MuJoCo Fetch env (e.g. FetchPush-v4)")
+        self.friction_on_table = bool(friction_on_table)
         self._u, self._m, self._d = u, u.model, u.data
         m = self._m
         name2id = lambda obj, n: mujoco.mj_name2id(m, obj, n)  # noqa: E731
@@ -40,14 +50,18 @@ class SimToRealWrapper(gym.Wrapper):
         self._obj_body = name2id(mujoco.mjtObj.mjOBJ_BODY, "object0")
         self._obj_geom = name2id(mujoco.mjtObj.mjOBJ_GEOM, "object0")
         obj_jnt = name2id(mujoco.mjtObj.mjOBJ_JOINT, "object0:joint")
-        # FetchReach has no object: puck parameters are then ignored (used for algorithm sanity checks).
+        # FetchReach has no object: puck parameters are then ignored.
         self._has_obj = self._obj_body >= 0
         if self._has_obj:
             self._obj_dofs = np.arange(m.jnt_dofadr[obj_jnt], m.jnt_dofadr[obj_jnt] + 6)
             self._obj_qpos_z = m.jnt_qposadr[obj_jnt] + 2
         self._table_body = name2id(mujoco.mjtObj.mjOBJ_BODY, "table0")
+        # Push names no table geom, Slide calls it "table0": select the table geoms by body.
+        self._table_geoms = np.flatnonzero(m.geom_bodyid == self._table_body)
+        self._finger_geoms = np.array([i for i in range(m.ngeom)
+                                       if "finger" in (mujoco.mj_id2name(m, mujoco.mjtObj.mjOBJ_GEOM, i) or "")], int)
         assert m.neq == 1, "expected exactly one equality constraint (the mocap weld)"
-        assert min(self._link_ids.min(), self._table_body) >= 0
+        assert min(self._link_ids.min(), self._table_body) >= 0 and len(self._table_geoms) > 0
         assert not self._has_obj or min(self._obj_geom, obj_jnt) >= 0
 
         # Nominal copies, restored before every new sample.
@@ -58,6 +72,12 @@ class SimToRealWrapper(gym.Wrapper):
             geom_friction=m.geom_friction.copy(),
             body_pos=m.body_pos.copy(),
             eq_solref=m.eq_solref.copy(),
+            geom_solref=m.geom_solref.copy(),
+            geom_solimp=m.geom_solimp.copy(),
+            opt_cone=int(m.opt.cone),
+            body_ipos=m.body_ipos.copy(),
+            body_sameframe=m.body_sameframe.copy(),
+            body_simple=m.body_simple.copy(),
         )
         self._nominal_nsub = int(u.n_substeps)
         self._sim_dt = float(m.opt.timestep)
@@ -96,6 +116,12 @@ class SimToRealWrapper(gym.Wrapper):
         m.geom_friction[:] = nom["geom_friction"]
         m.body_pos[:] = nom["body_pos"]
         m.eq_solref[:] = nom["eq_solref"]
+        m.geom_solref[:] = nom["geom_solref"]
+        m.geom_solimp[:] = nom["geom_solimp"]
+        m.opt.cone = nom["opt_cone"]
+        m.body_ipos[:] = nom["body_ipos"]
+        m.body_sameframe[:] = nom["body_sameframe"]
+        m.body_simple[:] = nom["body_simple"]
 
         lm = np.asarray(mu["link_mass"])
         m.body_mass[self._link_ids] *= lm
@@ -104,8 +130,27 @@ class SimToRealWrapper(gym.Wrapper):
         if self._has_obj:
             m.body_mass[self._obj_body] *= mu["puck_mass"]
             m.body_inertia[self._obj_body] *= mu["puck_mass"]
-            m.geom_friction[self._obj_geom, 0] = mu["puck_friction"]
+            m.geom_friction[self._obj_geom, 0] *= mu["puck_friction"]  # = absolute in Push (nominal 1)
+            if self.friction_on_table:
+                m.geom_friction[self._table_geoms, 0] *= mu["puck_friction"]
             m.dof_damping[self._obj_dofs] = mu["puck_damping"]
+            if mu["puck_com_height"] != 0.0:
+                m.body_ipos[self._obj_body, 2] += mu["puck_com_height"]
+                # MuJoCo skips body_ipos for bodies flagged as "same frame"/"simple": clear the flags.
+                m.body_sameframe[self._obj_body] = 0
+                m.body_simple[self._obj_body] = 0
+        # Contact model (branch drake-gap). Every branch is skipped at the nominal value, so the model is untouched.
+        h = float(mu["contact_hardness"])
+        if h != 0.0:
+            cg = np.r_[[self._obj_geom] if self._has_obj else [], self._table_geoms].astype(int)
+            tc0 = nom["geom_solref"][cg, 0]
+            m.geom_solref[cg, 0] = np.maximum(tc0 * (2 * self._sim_dt / tc0) ** h, 2 * self._sim_dt)
+            m.geom_solimp[cg, 0] = nom["geom_solimp"][cg, 0] + h * (0.99 - nom["geom_solimp"][cg, 0])
+            m.geom_solimp[cg, 1] = nom["geom_solimp"][cg, 1] + h * (0.999 - nom["geom_solimp"][cg, 1])
+        if int(mu["friction_cone"]) == 1:
+            m.opt.cone = mujoco.mjtCone.mjCONE_ELLIPTIC
+        if float(mu["finger_friction"]) != 1.0:
+            m.geom_friction[self._finger_geoms, 0] *= float(mu["finger_friction"])
         m.body_pos[self._table_body, 2] += mu["table_height"]
         # Weld stiffness ~ 1/timeconst^2  =>  gain g scales timeconst by 1/sqrt(g).
         # MuJoCo needs timeconst >= 2*timestep for stability.

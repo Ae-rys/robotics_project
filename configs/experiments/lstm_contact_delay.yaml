@@ -1,0 +1,9 @@
+# Branch drake-gap: lstm_rand_long (4M steps, 10 updates/collect) trained on peng_contact_delay, i.e. Peng's randomization plus
+# the MuJoCo contact effects that reproduce Drake's behaviour (hard contact, elliptic cone, finger friction), plus a 0-2 step action delay
+# friction_on_table makes puck friction < 1 effective (MuJoCo combines friction with max). Compare in Drake with lstm_rand_long.
+inherit: lstm_rand_long.yaml
+name: lstm_contact_delay
+env: {friction_on_table: true}
+stages:
+  - {domain: peng_contact_delay, timesteps: 4e6}
+eval: {domains: [nominal, peng_contact_delay, mjtwin_A, mjtwin_B, mjtwin_C, mjtwin_D, mjtwin_E]}

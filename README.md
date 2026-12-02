@@ -21,6 +21,9 @@ seeds, identical evaluation episodes for every model.
   - FF + history baseline.
 - **Experiments**: Peng Table II (LSTM / FF / FF+Hist / FF no-rand), Table III ablations, Josifovski training
   strategies (ideal→randomized, curriculum, fine-tuning), one-parameter robustness sweeps.
+- **Other tasks**, to test whether the benefit of randomization depends on the task: `FetchReach-v4` (no object,
+  negative control) and `FetchSlide-v4` (friction-dominated), each with FF no-rand / FF rand / LSTM rand
+  (`reach_*`, `slide_*` configs and domains; `scripts/run_experiments.sh tasks`; `scripts/plot.py taskgain`).
 
 ## Setup
 
@@ -61,6 +64,9 @@ budget and the roadmap.
 - Drake as "reality" (`s2r/drake_fetch.py`): the nominal policy drops from 1.00 (MuJoCo) to 0.86 (Drake). The main
   cause is that the box tips over in Drake when pushed with friction 1, while it slides in MuJoCo.
 - The Table II experiments are running.
+- MuJoCo combines contact friction with `max`, and the Push table has friction 1. So in Push, puck friction values
+  below 1 have no effect (`real_B`/`real_C` are not actually slippery). Push keeps this behaviour so that existing
+  results stay comparable. Slide applies the friction to the table as well (`env.friction_on_table`). See `CLAUDE.md`.
 
 ## Main deviations from Peng et al.
 

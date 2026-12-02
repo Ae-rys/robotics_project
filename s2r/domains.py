@@ -4,7 +4,7 @@ A *domain* is a dict ``{param_name: spec}`` where ``spec`` is one of
 
 * a number            -> parameter fixed to that value (used for pseudo-"real" targets)
 * ``{low, high, log}`` -> sampled at every episode reset (``log: true`` = log-uniform)
-* ``null`` / missing  -> nominal FetchPush value (no randomization)
+* ``null`` / missing  -> nominal value of the task (no randomization)
 
 The empty domain ``{}`` is therefore the ideal / nominal simulator.
 
@@ -56,7 +56,9 @@ PARAMS: dict[str, dict[str, Any]] = {
     "puck_mass": dict(nominal=1.0, size=1, dtype=float,
                       doc="multiplier on the puck (object0) mass, nominal 2 kg"),
     "puck_friction": dict(nominal=1.0, size=1, dtype=float,
-                          doc="absolute sliding friction of the puck geom (Peng: [0.1, 5])"),
+                          doc="multiplier on the task's nominal sliding friction of the puck geom: 1.0 in "
+                              "FetchPush (so = absolute value there), 0.1 in FetchSlide (Peng: [0.1, 5]). "
+                              "See SimToRealWrapper (friction_on_table) for MuJoCo's max() combination"),
     "puck_damping": dict(nominal=0.01, size=1, dtype=float,
                          doc="absolute damping of the puck free joint, N s/m (Peng: [0.01, 0.2])"),
     "table_height": dict(nominal=0.0, size=1, dtype=float,
@@ -73,6 +75,20 @@ PARAMS: dict[str, dict[str, Any]] = {
     "action_delay": dict(nominal=0, size=1, dtype=int,
                          doc="actions are applied this many control steps late (not in Peng; "
                              "used as an *unmodelled* reality-gap effect in the pseudo-real targets)"),
+    # Contact parameters (branch drake-gap): what changes between MuJoCo and Drake. Appended last so that the
+    # first 25 entries of mu_to_vector keep their meaning. Ignored by the Drake env (its contact is fixed).
+    "contact_hardness": dict(nominal=0.0, size=1, dtype=float,
+                             doc="0 = FetchPush's soft box/table contact (solref 0.02, solimp 0.9/0.95), 1 = hard "
+                                 "(solref 0.004 = 2 sim dt, solimp 0.99/0.999), log-interpolated. Hard contact makes "
+                                 "the box tip over as in Drake's hydroelastic contact"),
+    "friction_cone": dict(nominal=0, size=1, dtype=int,
+                          doc="MuJoCo friction cone: 0 = pyramidal (FetchPush), 1 = elliptic (closer to Drake's "
+                              "Coulomb model)"),
+    "finger_friction": dict(nominal=1.0, size=1, dtype=float,
+                            doc="multiplier on the sliding friction of the two finger geoms (finger-box contact)"),
+    "puck_com_height": dict(nominal=0.0, size=1, dtype=float,
+                            doc="offset (m) of the box centre of mass along z (box half-size 0.025). Higher = the "
+                                "box tips over more easily when pushed, as it does in Drake"),
 }
 
 

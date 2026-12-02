@@ -1,0 +1,8 @@
+# Task comparison (FetchSlide-v4): FF, no randomization (Peng 'FF no Rand'). Same RDPG hyper-parameters as ff_norand.yaml; only the task,
+# budget and domains change. Budget: Slide is the hardest of Push/Slide/PickAndPlace in the HER paper (~2-4x Push); Push takes off at ~0.5M and saturates at ~0.7M here, so >= 2M.
+inherit: ff_norand.yaml
+name: slide_ff_norand
+env: {id: FetchSlide-v4, friction_on_table: true}
+stages:
+  - {domain: nominal, timesteps: 2e6}
+eval: {freq: 5e4, domains: [nominal, slide_all, slide_real_A, slide_real_B, slide_real_C, slide_real_D, slide_real_E]}

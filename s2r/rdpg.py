@@ -259,7 +259,8 @@ class RDPG:
 
     # -------------------------------------------------------------- learning
     def reward_fn(self, ag: np.ndarray, g: np.ndarray) -> np.ndarray:
-        """FetchPush sparse reward: 0 if ||ag - g|| < threshold, else -1."""
+        """Fetch sparse reward (Push/Slide/Reach/PickAndPlace): 0 if ||ag - g|| <= threshold, else -1.
+        train_rdpg checks it against the env's own compute_reward (_check_reward_fn)."""
         return -(np.linalg.norm(ag - g, axis=-1) > self.thr).astype(np.float32)
 
     def update_normalizers(self, o, ag, g, mu) -> None:
@@ -377,6 +378,16 @@ def collect_episodes(agent: RDPG, env, obs: dict, T: int, explore: bool = True):
     return (O, AG, G, A, mus, success), obs
 
 
+def _check_reward_fn(u, thr: float, n: int = 2000) -> None:
+    """The buffer recomputes rewards with RDPG.reward_fn: check it against the task's own compute_reward."""
+    rng = np.random.default_rng(0)
+    g = rng.normal(size=(n, 3))
+    ag = g + rng.normal(size=(n, 3)) * rng.choice([0.3, 0.6, 1.2], size=(n, 1)) * thr
+    ours = -(np.linalg.norm(ag - g, axis=-1) > thr).astype(np.float32)
+    theirs = np.asarray(u.compute_reward(ag, g, [{}] * n), dtype=np.float32)
+    assert np.array_equal(ours, theirs), "RDPG.reward_fn differs from the env's compute_reward: update it"
+
+
 def train_rdpg(cfg: dict, run_dir: Path, device: str = "auto", init_from: str | None = None) -> RDPG:
     from .envs import make_env, make_vec_env, set_domain
     from .evaluation import DomainEvaluator
@@ -389,6 +400,7 @@ def train_rdpg(cfg: dict, run_dir: Path, device: str = "auto", init_from: str | 
     probe = make_env(cfg["env"], None, seed=seed)
     thr = float(probe.unwrapped.distance_threshold)
     mu_dim = len(mu_to_vector(probe.get_wrapper_attr("get_mu")()))
+    _check_reward_fn(probe.unwrapped, thr)
     probe.close()
     o_dim = env.observation_space["observation"].shape[0]
     g_dim = env.observation_space["desired_goal"].shape[0]
