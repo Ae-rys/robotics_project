@@ -8,7 +8,7 @@
 %  Results of runs still in progress are written \TBD (renders as a red "TBD"); the list is in README.md.
 % =====================================================================================================
 \documentclass[11pt]{article}
-\usepackage[a3paper, portrait, hmargin=7mm, vmargin=8mm]{geometry}
+\usepackage[a3paper, portrait, hmargin=7mm, vmargin=12mm]{geometry}
 \usepackage[T1]{fontenc}
 \usepackage[utf8]{inputenc}
 \usepackage[scaled=0.95]{helvet}
@@ -82,8 +82,8 @@
 \vspace{1.5mm}
 {\LARGE Reproducing Peng et al.\ (2018) on FetchPush, with the Drake engine as the real world\par}
 \vspace{2mm}
-{\Large\bfseries Lenny Provot \quad\textbullet\quad Est\'eban Collas\par}
-{\large Master MVA, ENS Paris-Saclay \quad\textbullet\quad Robotics project, December 2026\par}
+{\Large\bfseries Lenny Provot \& Est\'eban Collas\par}
+{\large Master MVA, ENS Paris-Saclay: Robotics project, December 2026\par}
 \vspace{2.5mm}
 \begin{tcolorbox}[colback=white, colframe=white, arc=2mm, boxrule=0pt, left=3mm, right=3mm, top=1.5mm, bottom=1.5mm,
   before skip=0pt, after skip=0pt]
@@ -108,6 +108,7 @@ without it). Also randomizing the \textbf{contact} effects found by system ident
 \newlength{\hleft}
 \newlength{\hright}
 \newlength{\stretchh}
+
 
 % ----------------------------------------------------------------------------------------- COLUMN 1
 \sbox{\colAbox}{\begin{minipage}[t]{\colonew}\vspace{0pt}
@@ -157,8 +158,8 @@ friction, as in Drake), \textbf{finger friction} $\times[1, 3]$.\par}
   % ---- actor (Peng Fig. 4)
   \node[nb, fill=cActor!8, text width=15mm] (a1) {$s_t,\ a_{t-1}$};
   \node[nb, fill=cActor!8, text width=15mm, below=of a1] (a2) {$s_t,\ g$};
-  \node[nb, fill=cActor!25, text width=11mm, right=of a1] (al) {LSTM 128};
-  \node[nb, text width=11mm, right=of a2] (af) {FC 128};
+  \node[nb, fill=cActor!25, text width=17mm, right=of a1] (al) {FC+LSTM 128};
+  \node[nb, text width=17mm, right=of a2] (af) {FC 128};
   \node[nb, text width=14mm, anchor=west] (ah) at ($(al.east)!0.5!(af.east)+(4mm,0)$) {2$\times$FC 128};
   \node[nb, fill=cActor!25, right=2.5mm of ah] (ao) {$\tanh$\\$a_t$};
   \draw[ar] (a1)--(al); \draw[ar] (a2)--(af);
@@ -168,8 +169,8 @@ friction, as in Drake), \textbf{finger friction} $\times[1, 3]$.\par}
   % ---- critic
   \node[nb, fill=cCritic!8, text width=15mm, below=4mm of a2] (c1) {$s_t,\ a_{t-1}$};
   \node[nb, fill=cCritic!8, text width=15mm, below=of c1] (c2) {$s_t, g, a_t, \textcolor{cOrange}{\boldsymbol{\mu}}$};
-  \node[nb, fill=cCritic!25, text width=11mm, right=of c1] (cl) {LSTM 128};
-  \node[nb, text width=11mm, right=of c2] (cf) {FC 128};
+  \node[nb, fill=cCritic!25, text width=17mm, right=of c1] (cl) {FC+LSTM 128};
+  \node[nb, text width=17mm, right=of c2] (cf) {FC 128};
   \node[nb, text width=14mm, anchor=west] (ch) at ($(cl.east)!0.5!(cf.east)+(4mm,0)$) {2$\times$FC 128};
   \node[nb, fill=cCritic!25, right=2.5mm of ch] (co) {$Q$};
   \draw[ar] (c1)--(cl); \draw[ar] (c2)--(cf);
@@ -227,7 +228,8 @@ Hardware & 100 CPU cores & 1 T4 GPU (Kaggle) \\
 \begin{itemize}
   \item Peng uses each sample $\sim$once. With 4M samples we \hl{reuse each one $\sim$80$\times$}.
   \item \textbf{The recurrent critic fails at high reuse:} 40 updates/collect ($\sim$320$\times$) never leaves chance,
-        at 1M \emph{and} at 5M steps. 10 updates/collect learns. A feed-forward critic learns the nominal task even at 40.
+        at 1M \emph{and} at 5M steps. 10 updates/collect learns, but only after $\sim$2.6M steps. \emph{Remark:} as a test, a feed-forward critic learns the nominal task even at 40
+        (not used in our runs, which keep Peng's recurrent critic).
   \item \textbf{Stabilizers are needed:} Peng's plain RDPG, with or without input normalization, stays at
         0.05 to 0.07 over 4M steps (1 seed each), vs 1.00 with them.
 \end{itemize}
@@ -318,11 +320,13 @@ box gets stuck under the fingers (\textbf{drake\_D unsolved}: 0.39).\par}\vspace
 % row C as a macro: #1 = extra tcolorbox keys for both boxes (equal height group, or a fixed height when stretched)
 \newcommand{\rowC}[1]{\begin{minipage}[t]{\widew}\vspace{0pt}
 \begin{minipage}[t]{\colw}\vspace{0pt}
-\begin{pbox}[after skip=0pt, #1]{9\quad Three tasks: Reach, Push, Slide}
+\begin{pbox}[after skip=0pt, #1]{9\quad Three tasks (preliminary)}
 % results/tasks_reach.csv (4 seeds), results/tasks_slide.csv + tasks_slide_lstm.csv (1-2 seeds);
 % Push: results/rdpgff_norand_1M_{drake,realBC,realDE}.csv and results/lstm_rand_long_drake.csv (seed 0)
 \includegraphics[width=\linewidth]{fig_tasks.pdf}\par\vspace{1mm}
 \small
+{\color{cInk2}\textit{Preliminary runs from early in the project, at different budgets (mostly before the
+replay-ratio fix): an indication of the trend, not a controlled comparison.}\par}\vspace{0.5mm}
 \begin{itemize}
   \item \textbf{Reach} (control, no object): $\geq$\,0.995 everywhere (3 agents $\times$ 4 seeds). No gap, no harm.
   \item \textbf{Push} (LSTM 4M vs FF 1M): friction 3, 0.30 $\to$ \textbf{0.92}. 80\,ms delay (not randomized): not helped.
@@ -336,11 +340,10 @@ box gets stuck under the fingers (\textbf{drake\_D unsolved}: 0.39).\par}\vspace
 % steps: git log; CLAUDE.md; reports/*.md (no dates on purpose)
 {\small\setlength{\tabcolsep}{2.5pt}
 \begin{tabularx}{\linewidth}{@{}>{\bfseries\color{cMain}}l >{\raggedright\arraybackslash}X@{}}
-1 & TQC never learns $\to$ RDPG for every agent. \\
-2 & Kaggle GPUs (Windows scripts fixed for Linux). \\
-3 & All 1M-step LSTM runs at chance (7 ablations too). \\
-4 & Replay-ratio fix $\to$ LSTM learns. \textcolor{cBad}{\textbf{Drake fails.}} \\
-5 & System ID $\to$ contact rand.\ $\to$ \textcolor{cGood}{\textbf{Drake 0.81}}. \\
+1 & The LSTM never learns, even with 5M steps. \\
+2 & Diagnosis: the recurrent critic fails when samples are reused too often (likely overfits). \\
+3 & Lower reuse (10 upd/collect) + 4M steps $\to$ LSTM learns (take-off 2.6M). \textcolor{cBad}{\textbf{Drake fails.}} \\
+4 & System ID $\to$ contact rand.\ $\to$ \textcolor{cGood}{\textbf{Drake 0.81}}. \\
 \end{tabularx}}\par\vspace{0.5mm}
 {\color{cMain}\rule{\linewidth}{0.5pt}}\par
 \textbf{Did not work}\par
