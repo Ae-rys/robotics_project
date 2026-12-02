@@ -97,21 +97,33 @@ without it). Also randomizing the \textbf{contact} effects found by system ident
 
 % =====================================================================================================
 %  BODY: column 1 (setup) | columns 2-3 (results)
+%  The two sides are measured, and the bottom row of the shorter side is stretched to the height of the
+%  taller one (so both end at the same line). The body is scaled down only if it is taller than the page.
 % =====================================================================================================
-\sbox{\bodybox}{%
+\newsavebox{\colAbox}      % column 1 without box 5
+\newsavebox{\boxFiveBox}   % box 5
+\newsavebox{\topRbox}      % columns 2-3: row A + box 8
+\newsavebox{\rowCbox}      % columns 2-3: row C (boxes 9, 10)
+\newlength{\rowgap}\setlength{\rowgap}{3.5mm}
+\newlength{\hleft}
+\newlength{\hright}
+\newlength{\stretchh}
+
 % ----------------------------------------------------------------------------------------- COLUMN 1
-\begin{minipage}[t]{\colw}\vspace{0pt}
+\sbox{\colAbox}{\begin{minipage}[t]{\colw}\vspace{0pt}
 
 \begin{pbox}{1\quad Task and idea}
-\includegraphics[width=\linewidth]{tasks_frames.png}\par\vspace{1.5mm}
-Three Fetch tasks in MuJoCo (left to right): \textbf{Reach} a point, \textbf{Push} a box, \textbf{Slide} a puck
-out of reach. \textbf{Main task: Push}, as in Peng. The box must end within 5\,cm of the goal (red) after 50 steps.
-Idea: train \textbf{only in simulation}, with new random physics $\mu$ at every episode, then test on physics never
-seen in training, our ``real world''.
+\includegraphics[width=\linewidth]{tasks_frames.png}\par\vspace{1mm}
+\small
+Left to right: Reach a point, \textbf{Push} a box (\textbf{main task}, as in Peng), Slide a puck out of reach.
+Push succeeds if the box ends within 5\,cm of the goal (red) after 50 steps.
+Train \textbf{only in simulation}, with new random physics $\mu$ at every episode. Test on physics never seen in
+training: our ``real world''.
 \end{pbox}
 
 \begin{pbox}{2\quad Dynamics randomization}
-% Peng Table I (1710.06537v3.pdf, p. 5); ours: configs/domains.yaml (peng_all, peng_contact)
+% Peng Table I (1710.06537v3.pdf, p. 5) and p. 4 ("95 randomized parameters"); ours: configs/domains.yaml
+% (peng_all, peng_contact), s2r/domains.py, s2r/wrappers.py (contact_hardness: solref 0.02 -> 0.004 s, log-interp.)
 {\small\setlength{\tabcolsep}{3pt}
 \begin{tabularx}{\linewidth}{@{}X l l@{}}
 \toprule
@@ -130,11 +142,13 @@ Obs.\ noise & 5\% of running std & same \\
 \textcolor{cOrange}{\textbf{Contact}} & none & \textcolor{cOrange}{\textbf{3 params, box 7}} \\
 \bottomrule
 \end{tabularx}}\par\vspace{1mm}
-{\small \textbf{Same 9 kinds of parameters as Peng}, none missing. Peng counts 95 values because masses, damping
-and gains are drawn per link and per joint of his robot. We draw 23 (10 link masses, 7 joint dampings, 6 others).\\[0.5mm]
-\textbf{Timestep:} each action lasts $0.04\,\mathrm{s}$ plus a random latency (mean $1/\lambda$, 1 to 8\,ms), redrawn at every step.\\[0.5mm]
-\textcolor{cOrange}{\textbf{Contact}} (ours, for Drake): contact stiffness from soft to hard, friction model
-(two variants), friction of the fingers $\times[1, 3]$.\par}
+{\small Same 9 kinds as Peng. He draws \textbf{95 values} (one per link and joint of his robot), we draw \textbf{23}
+(10 link masses, 7 joint dampings, 6 scalars).
+\textbf{Timestep:} $\Delta t = 0.04\,\mathrm{s} + \mathrm{Exp}(\lambda)$, i.e.\ a random latency of mean $1/\lambda$
+(1 to 8\,ms), redrawn at every step.
+\textcolor{cOrange}{\textbf{Contact:}} \textbf{hardness} $h \sim U[0,1]$ (box/table contact time constant
+$0.02 \to 0.004$\,s, soft to stiff), \textbf{friction cone} pyramidal or elliptic (elliptic = exact Coulomb
+friction, as in Drake), \textbf{finger friction} $\times[1, 3]$.\par}
 \end{pbox}
 
 \begin{pbox}{3\quad Agent: RDPG + HER}
@@ -164,27 +178,27 @@ and gains are drawn per link and per joint of his robot. We draw 23 (10 link mas
 \end{tikzpicture}\par\vspace{0.5mm}
 \raggedright\small
 \begin{itemize}
-  \item \textbf{Actor} (the policy, $s$ = state, $g$ = goal, $a$ = action): it never sees the physics $\mu$, so its
-        LSTM memory $z_t$ \hl{infers $\mu$ from past states and actions}.
-  \item \textbf{Critic} (scores actions, used only in training): it is given the \textcolor{cOrange}{\textbf{true $\mu$}}.
-  \item \textbf{HER}: a failed episode is replayed as if the goal were where the box ended, so the
-        success-only reward still teaches. FF baselines: same agent without the LSTM.
-  \item \textbf{Added stabilizers} (not in Peng): two critics (TD3), input normalization, 30\% random
-        actions, clipped targets and gradients.
+  \item \textbf{Actor} (policy, $s$ state, $g$ goal, $a$ action): never sees $\mu$. Its LSTM memory $z_t$
+        \hl{infers the dynamics} from past states and actions.
+  \item \textbf{Critic} (scores actions, training only): gets the \textcolor{cOrange}{\textbf{true $\mu$}} (``omniscient'').
+  \item \textbf{HER} (`future', $k{=}0.8$): failed episodes are replayed with the reached position as goal.
+        Adam $5{\cdot}10^{-4}$, batch 32 episodes. FF baselines: no LSTM.
+  \item \textbf{Added stabilizers} (not in Peng): TD3 (twin critics, target smoothing, policy delay), input
+        normalization, 30\% random actions, target clipping and action L2, gradient clipping.
 \end{itemize}
 \end{pbox}
 
-\begin{pbox}{4\quad What differs from Peng et al.}
+\begin{pbox}[after skip=0pt]{4\quad What differs from Peng et al.}
 % reports/2026-12-01_differences_vs_peng.md, sections 1, 2, 4.2; Peng pp. 4-6
 {\small\setlength{\tabcolsep}{3pt}\renewcommand{\arraystretch}{1.05}
-\begin{tabularx}{\linewidth}{@{}l >{\raggedright\arraybackslash}p{23mm} >{\raggedright\arraybackslash}X@{}}
+\begin{tabularx}{\linewidth}{@{}l >{\raggedright\arraybackslash}p{21mm} >{\raggedright\arraybackslash}X@{}}
 \toprule
  & Peng 2018 & Ours \\
 \midrule
-Action & 7 joint angles & hand displacement (x, y, z) \\
+Action & 7 joint targets & hand move (x, y, z) \\
 Episode & 100 steps & 50 steps \\
 Success radius & 7\,cm & 5\,cm \\
-Algorithm & RDPG + HER & + stabilizers (needed, box 6) \\
+Algorithm & RDPG + HER & + stabilizers (box 6) \\
 Batch & 128 episodes & 32 episodes \\
 \textbf{Samples} & $\sim$100M & \textbf{4M} (25$\times$ fewer) \\
 Updates & $\sim$8,000 & 200k \\
@@ -194,26 +208,29 @@ Real world & physical Fetch & Drake engine (box 7) \\
 \end{tabularx}}
 \end{pbox}
 
-\begin{pbox}[after skip=0pt]{5\quad Training and compute}
+\end{minipage}}
+
+% box 5 as a macro: #1 = extra tcolorbox keys (a fixed height when it is stretched)
+\newcommand{\boxFive}[1]{\begin{minipage}[t]{\colw}\vspace{0pt}
+\begin{pbox}[after skip=0pt, #1]{5\quad Training and compute}
 % Peng p. 6; reports/2026-12-01_lstm_budget.md (2.3); reports/2026-12-02_contact_randomization_drake.md (Files);
 % CLAUDE.md (Kaggle GPU workflow, Compute budget, Drake); "2 runs per session" = one per T4.
 \small
 \begin{itemize}
   \item \textbf{Peng:} $\sim$8\,h per policy on a 100-core cluster.
-  \item \textbf{Ours, Kaggle:} T4 GPUs + 4 CPU cores, 12\,h sessions (no resume), $\sim$30 GPU-h/week, 2 runs per session.
-        4M steps take \textbf{4.1\,h} ($\sim$270 steps/s, \run{lstm\_rand\_long}). The contact kernel ran 2 runs + evaluations in \textbf{5.3\,h}.
-  \item \textbf{Laptop} (12 cores, no GPU): $\sim$156 steps/s. Drake is $\sim$3$\times$ slower than MuJoCo: evaluation only.
+  \item \textbf{Ours, Kaggle:} T4 GPUs + 4 CPU cores, 12\,h sessions, $\sim$30 GPU-h/week, 2 runs per session.
+        4M steps take \textbf{4.1\,h} ($\sim$270 steps/s). The contact kernel ran 2 runs + evaluations in \textbf{5.3\,h}.
+  \item \textbf{Laptop} (no GPU): $\sim$156 steps/s. Drake is $\sim$3$\times$ slower than MuJoCo: evaluation only.
 \end{itemize}
 \end{pbox}
+\end{minipage}}
 
-\end{minipage}%
-\hspace{\colsep}%
 % ----------------------------------------------------------------------------------------- COLUMNS 2-3
-\begin{minipage}[t]{\widew}\vspace{0pt}
+\sbox{\topRbox}{\begin{minipage}[t]{\widew}\vspace{0pt}
 
 % ---------------- row A
 \begin{minipage}[t]{\colw}\vspace{0pt}
-\begin{pbox}[equal height group=rowA]{6\quad Learning with 25$\times$ less data}
+\begin{pbox}[equal height group=rowA, after skip=0pt]{6\quad Learning with 25$\times$ less data}
 % curves: poster/data/curves_nominal.csv (eval.csv of lstm_rand, lstm_norand, lstm_rand_long, seed 0, 50 episodes)
 % bullets: reports/2026-12-01_table2_and_lstm_critic.md (3), reports/2026-12-01_differences_vs_peng.md (3, 4)
 \includegraphics[width=\linewidth]{fig_budget.pdf}\par\vspace{1mm}
@@ -229,7 +246,7 @@ Real world & physical Fetch & Drake engine (box 7) \\
 \end{minipage}%
 \hspace{\colsep}%
 \begin{minipage}[t]{\colw}\vspace{0pt}
-\begin{pbox}[equal height group=rowA]{7\quad Drake as the ``real world''}
+\begin{pbox}[equal height group=rowA, after skip=0pt]{7\quad Drake as the ``real world''}
 % CLAUDE.md (Drake section); reports/2026-12-01_drake_transfer.md; reports/2026-12-02_contact_randomization_drake.md
 Same FetchPush scene and episodes, simulated by a \textbf{different physics engine}:\par\vspace{1mm}
 {\small\setlength{\tabcolsep}{3pt}
@@ -256,9 +273,9 @@ Pushed box & slides & \textbf{tips over} \\
 \end{pbox}
 \end{minipage}
 
-\par\vspace{4mm}
+\par\vspace{\rowgap}
 % ---------------- row B (wide): results in Drake
-\begin{pbox}[after skip=5mm]{8\quad Results in Drake: our Table II, next to Peng's}
+\begin{pbox}[after skip=0pt]{8\quad Results in Drake: our Table II, next to Peng's}
 \begin{minipage}[t]{0.555\linewidth}\vspace{0pt}
 % Peng: Table II (1710.06537v3.pdf, p. 7). Ours: results/contact_drake.csv, results/contact_mujoco.csv,
 % results/ff_norand_drake.csv (4 seeds, 100 ep), results/lstm_rand_long_drake.csv (200 episodes per domain, seed 0).
@@ -291,26 +308,28 @@ D: friction 3, E: 80\,ms delay).\par}
 \end{minipage}\hfill
 \begin{minipage}[t]{0.425\linewidth}\vspace{0pt}
 \includegraphics[width=\linewidth]{fig_drake_bars.pdf}
-\end{minipage}\par\vspace{4mm}
+\end{minipage}\par\vspace{3mm}
 % Film strips: results/drake_traj/*.npz (40-episode diagnostics) replayed in a MuJoCo mirror, poster/scripts/render_strips.py.
 % Episode 3 (drake_nominal), episode 0 (friction 3). Drake states are drawn by MuJoCo (same meshes).
 \begin{minipage}[t]{0.49\linewidth}\vspace{0pt}
 {\small\textbf{Drake, nominal (same episode, $t = 0$ to $50$).} Top: \textcolor{cBlue}{\textbf{LSTM, Peng ranges}}: the box tips and overshoots.
-Bottom: \textcolor{cOrange}{\textbf{LSTM + contact}}: it still tips, but finishes the push.\par}\vspace{1.5mm}
-\includegraphics[width=\linewidth]{strip_drake_nominal_rand.png}\par\vspace{2mm}
+Bottom: \textcolor{cOrange}{\textbf{LSTM + contact}}: it still tips, but finishes the push.\par}\vspace{1.2mm}
+\includegraphics[width=\linewidth]{strip_drake_nominal_rand.png}\par\vspace{1.5mm}
 \includegraphics[width=\linewidth]{strip_drake_nominal_contact.png}
 \end{minipage}\hfill
 \begin{minipage}[t]{0.49\linewidth}\vspace{0pt}
 {\small\textbf{Friction 3, \textcolor{cOrange}{LSTM + contact} (same episode).} Top: MuJoCo twin, success. Bottom: Drake, the tipped
-box gets stuck under the fingers (\textbf{drake\_D unsolved}: 0.39).\par}\vspace{1.5mm}
-\includegraphics[width=\linewidth]{strip_mjtwin_D_contact.png}\par\vspace{2mm}
+box gets stuck under the fingers (\textbf{drake\_D unsolved}: 0.39).\par}\vspace{1.2mm}
+\includegraphics[width=\linewidth]{strip_mjtwin_D_contact.png}\par\vspace{1.5mm}
 \includegraphics[width=\linewidth]{strip_drake_D_contact.png}
 \end{minipage}
 \end{pbox}
+\end{minipage}}
 
-% ---------------- row C
+% row C as a macro: #1 = extra tcolorbox keys for both boxes (equal height group, or a fixed height when stretched)
+\newcommand{\rowC}[1]{\begin{minipage}[t]{\widew}\vspace{0pt}
 \begin{minipage}[t]{\colw}\vspace{0pt}
-\begin{pbox}[equal height group=rowC, after skip=0pt]{9\quad Three tasks: Reach, Push, Slide}
+\begin{pbox}[after skip=0pt, #1]{9\quad Three tasks: Reach, Push, Slide}
 % results/tasks_reach.csv (4 seeds), results/tasks_slide.csv + tasks_slide_lstm.csv (1-2 seeds);
 % Push: results/rdpgff_norand_1M_{drake,realBC,realDE}.csv and results/lstm_rand_long_drake.csv (seed 0)
 \includegraphics[width=\linewidth]{fig_tasks.pdf}\par\vspace{1mm}
@@ -324,12 +343,12 @@ box gets stuck under the fingers (\textbf{drake\_D unsolved}: 0.39).\par}\vspace
 \end{minipage}%
 \hspace{\colsep}%
 \begin{minipage}[t]{\colw}\vspace{0pt}
-\begin{pbox}[equal height group=rowC, after skip=0pt]{10\quad History and outlook}
+\begin{pbox}[after skip=0pt, #1]{10\quad History and outlook}
 % steps: git log; CLAUDE.md; reports/*.md (no dates on purpose)
 {\small\setlength{\tabcolsep}{2.5pt}
 \begin{tabularx}{\linewidth}{@{}>{\bfseries\color{cMain}}l >{\raggedright\arraybackslash}X@{}}
 1 & TQC pilots never learn $\to$ RDPG for every agent. \\
-2 & Training moved to Kaggle GPUs. Scripts written on Windows first crashed on Kaggle's Linux machines (text format), fixed. \\
+2 & Training moved to Kaggle GPUs (scripts written on Windows fixed for Linux). \\
 3 & Every 1M-step LSTM run at chance, incl.\ 7 stabilizer ablations. \\
 4 & Replay-ratio diagnosis $\to$ the LSTM learns. \textcolor{cBad}{\textbf{Drake test fails.}} \\
 5 & System ID $\to$ contact randomization $\to$ \textcolor{cGood}{\textbf{Drake 0.81}}. \\
@@ -337,7 +356,7 @@ box gets stuck under the fingers (\textbf{drake\_D unsolved}: 0.39).\par}\vspace
 {\color{cMain}\rule{\linewidth}{0.5pt}}\par
 \textbf{Did not work}\par
 {\small\begin{itemize}
-  \item 1M-step LSTM runs and the recurrent critic at 40 upd/collect (even 5M steps): the 1M stabilizer ablation is uninformative.
+  \item Recurrent critic at 40 upd/collect, even with 5M steps (so the 1M stabilizer ablation says nothing).
   \item Action-delay randomization: Drake mean 0.71 vs 0.81 at this budget.
   \item drake\_D (friction 3): 0.39, the tipped box jams.
 \end{itemize}}
@@ -350,8 +369,34 @@ box gets stuck under the fingers (\textbf{drake\_D unsolved}: 0.39).\par}\vspace
 \end{itemize}}
 \end{pbox}
 \end{minipage}
-
 \end{minipage}}
+
+% ----------------------------------------------------------------------------------------- balance the two sides
+\sbox{\boxFiveBox}{\boxFive{}}
+\sbox{\rowCbox}{\rowC{equal height group=rowC}}
+\setlength{\hleft}{\dimexpr\ht\colAbox+\dp\colAbox+\rowgap+\ht\boxFiveBox+\dp\boxFiveBox\relax}
+\setlength{\hright}{\dimexpr\ht\topRbox+\dp\topRbox+\rowgap+\ht\rowCbox+\dp\rowCbox\relax}
+\ifdim\hright<\hleft
+  % stretch boxes 9 and 10 down to the end of column 1
+  \setlength{\stretchh}{\dimexpr\hleft-\ht\topRbox-\dp\topRbox-\rowgap\relax}
+  \sbox{\rowCbox}{\rowC{height=\stretchh}}
+\else
+  % stretch box 5 down to the end of columns 2-3
+  \setlength{\stretchh}{\dimexpr\hright-\ht\colAbox-\dp\colAbox-\rowgap\relax}
+  \sbox{\boxFiveBox}{\boxFive{height=\stretchh}}
+\fi
+
+\sbox{\bodybox}{%
+\begin{minipage}[t]{\colw}\vspace{0pt}%
+\usebox{\colAbox}\par\nointerlineskip\vspace{\rowgap}%
+\usebox{\boxFiveBox}%
+\end{minipage}%
+\hspace{\colsep}%
+\begin{minipage}[t]{\widew}\vspace{0pt}%
+\usebox{\topRbox}\par\nointerlineskip\vspace{\rowgap}%
+\usebox{\rowCbox}%
+\end{minipage}}
+
 
 % =====================================================================================================
 %  FOOTER
@@ -369,9 +414,15 @@ Our numbers: 200 evaluation episodes per domain, seed 0 unless stated.
 % =====================================================================================================
 \setlength{\availh}{\dimexpr\textheight-\ht\headbox-\dp\headbox-\ht\footbox-\dp\footbox-9mm\relax}
 \noindent\usebox{\headbox}\par\vspace{4mm}
+% Too tall by <= 6%: squeeze vertically only (keeps the full width, invisible at that ratio).
+% Too tall by more: scale uniformly (the body gets narrower, so shorten a box instead).
 \noindent\makebox[\textwidth][c]{%
   \ifdim\dimexpr\ht\bodybox+\dp\bodybox\relax>\availh
-    \resizebox*{!}{\availh}{\usebox{\bodybox}}%
+    \ifdim\dimexpr\ht\bodybox+\dp\bodybox\relax>1.06\availh
+      \resizebox*{!}{\availh}{\usebox{\bodybox}}%
+    \else
+      \resizebox*{\wd\bodybox}{\availh}{\usebox{\bodybox}}%
+    \fi
   \else
     \usebox{\bodybox}%
   \fi}\par
