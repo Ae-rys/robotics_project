@@ -149,7 +149,7 @@ def fig_drake_bars():
     nseed = g["seed"].nunique()
     se = g.apply(lambda x: x["success"].std(ddof=1) / np.sqrt(len(x)) if len(x) > 1 else float(x["success_se"].iloc[0]))
     xlabels = ["nom.", "A", "B", "C", "D", "E", "mean"]
-    fig, ax = plt.subplots(figsize=(3.35, 2.05))
+    fig, ax = plt.subplots(figsize=(3.35, 2.75))
     w = 0.8 / len(runs)
     x = np.arange(len(doms) + 1, dtype=float)
     x[-1] += 0.35
@@ -162,14 +162,14 @@ def fig_drake_bars():
         lab = LABEL[r] + (f" ({ns} seeds)" if ns > 1 else "")
         ax.bar(x + (i - (len(runs) - 1) / 2) * w, vals, width=w * 0.92, color=C[r], label=lab,
                yerr=errs, error_kw=dict(lw=0.6, capsize=0, ecolor=C["ink"]), zorder=3)
-        ax.text(x[-1] + (i - (len(runs) - 1) / 2) * w, vals[-1] + 0.02, f"{vals[-1]:.2f}", ha="center", va="bottom",
-                fontsize=6.5, color=C["ink"], rotation=90, zorder=5, bbox=dict(fc="white", ec="none", pad=0.6))
+        ax.text(x[-1] + (i - (len(runs) - 1) / 2) * w, vals[-1] - 0.03, f"{vals[-1]:.2f}", ha="center", va="top",
+                fontsize=7, color="white", fontweight="bold", rotation=90, zorder=5)
     ax.axhline(0.89, color=C["ink"], lw=0.9, ls="--", zorder=4)
     from matplotlib.lines import Line2D
     ax.axvline(x[-1] - 0.67, color=C["grid"], lw=0.8)
     ax.set_xticks(x)
     ax.set_xticklabels(xlabels, fontsize=7)
-    ax.set_ylim(0, 1.18)
+    ax.set_ylim(0, 1.05)
     ax.set_yticks([0, 0.25, 0.5, 0.75, 1.0])
     ax.set_ylabel("success in Drake")
     h, l = ax.get_legend_handles_labels()

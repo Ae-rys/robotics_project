@@ -317,14 +317,14 @@ box gets stuck under the fingers (\textbf{drake\_D unsolved}: 0.39).\par}\vspace
 \hspace{\colsep}%
 \begin{minipage}[t]{\colw}\vspace{0pt}
 \begin{pbox}[equal height group=rowC, after skip=0pt]{10\quad History and outlook}
-% dates: git log (2026); CLAUDE.md; reports/*.md
+% steps: git log; CLAUDE.md; reports/*.md (no dates on purpose)
 {\small\setlength{\tabcolsep}{2.5pt}
 \begin{tabularx}{\linewidth}{@{}>{\bfseries\color{cMain}}l >{\raggedright\arraybackslash}X@{}}
-11-28 & TQC pilots never learn $\to$ RDPG for every agent. \\
-11-29 & Kaggle GPUs; Windows CRLF line endings break the scripts $\to$ force LF. \\
-11-30 & Every 1M-step LSTM run at chance, incl.\ 7 stabilizer ablations. \\
-12-01 & Replay-ratio diagnosis $\to$ the LSTM learns. \textcolor{cBad}{\textbf{Drake test fails.}} \\
-12-02 & System ID $\to$ contact randomization $\to$ \textcolor{cGood}{\textbf{Drake 0.81}}. \\
+1 & TQC pilots never learn $\to$ RDPG for every agent. \\
+2 & Kaggle GPUs; Windows CRLF line endings break the scripts $\to$ force LF. \\
+3 & Every 1M-step LSTM run at chance, incl.\ 7 stabilizer ablations. \\
+4 & Replay-ratio diagnosis $\to$ the LSTM learns. \textcolor{cBad}{\textbf{Drake test fails.}} \\
+5 & System ID $\to$ contact randomization $\to$ \textcolor{cGood}{\textbf{Drake 0.81}}. \\
 \end{tabularx}}\par\vspace{0.5mm}
 {\color{cMain}\rule{\linewidth}{0.5pt}}\par
 \textbf{Did not work}\par
@@ -351,7 +351,7 @@ box gets stuck under the fingers (\textbf{drake\_D unsolved}: 0.39).\par}\vspace
 [2] M.\ Andrychowicz et al., \emph{Hindsight Experience Replay}, NeurIPS 2017.
 [3] S.\ Fujimoto et al., \emph{Addressing Function Approximation Error in Actor-Critic Methods}, ICML 2018.
 [4] J.\ Josifovski et al., \emph{Analysis of Randomization Effects on Sim2Real Transfer in RL for Robotic Manipulation Tasks}, IROS 2022.
-Our numbers: 200 evaluation episodes per domain, seed 0 unless stated. Status of runs: 2026-12-02.
+Our numbers: 200 evaluation episodes per domain, seed 0 unless stated.
 \end{minipage}}
 
 % =====================================================================================================
