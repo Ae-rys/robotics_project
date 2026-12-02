@@ -23,3 +23,12 @@ figures/videos/
 kaggle/*.zip
 logs/
 results/*.log
+
+# LaTeX build files (poster/, report/)
+*.aux
+*.log
+*.out
+*.synctex.gz
+*.fls
+*.fdb_latexmk
+pdf-preview*.png
