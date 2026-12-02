@@ -250,7 +250,8 @@ splits the 8 configs (7 + optional `lstm_rand` reference) into sessions of `TRIC
 - **Domain spec**: number = fixed; `{low, high, log}` = sampled per episode; missing/null = nominal;
   `{base: X, set: {...}}` = inheritance. Per-link/per-joint params are sampled independently per element.
 - `mu` (from `sample_domain`) always contains every key in `PARAMS`. `mu_to_vector(mu)` gives a fixed
-  25-D vector, ready for an omniscient critic.
+  29-D vector, ready for an omniscient critic (25-D before the drake-gap contact parameters, merged 2026-12-02:
+  models trained before then still evaluate, but their critic cannot be fine-tuned with `--init-from` on the 29-D mu).
 - **Do not change `real_A/B/C` once results are collected**: they are the "real world". Add new targets
   instead (`real_D`, ...).
 - Evaluation uses fixed seeds (`seed + episode`) so that all models see the same episodes (common random
