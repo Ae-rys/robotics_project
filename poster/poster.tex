@@ -7,7 +7,7 @@
 %  Every number comes from results/*.csv, reports/*.md, CLAUDE.md or the paper (sources in % comments).
 %  Results of runs still in progress are written \TBD (renders as a red "TBD"); the list is in README.md.
 % =====================================================================================================
-\documentclass[10pt]{article}   % 10pt: same printed text size as the 11pt body scaled to 0.90, but at full width
+\documentclass[11pt]{article}
 \usepackage[a3paper, portrait, hmargin=7mm, vmargin=12mm]{geometry}
 \usepackage[T1]{fontenc}
 \usepackage[utf8]{inputenc}
@@ -83,7 +83,7 @@
 {\LARGE Reproducing Peng et al.\ (2018) on FetchPush, with the Drake engine as the real world\par}
 \vspace{2mm}
 {\Large\bfseries Lenny Provot \& Est\'eban Collas\par}
-{\large Master MVA, ENS Paris-Saclay: Robotics project, December 2026\par}
+{\large Master MVA, ENS Paris-Saclay, Robotics project, December 2026\par}
 \vspace{2.5mm}
 \begin{tcolorbox}[colback=white, colframe=white, arc=2mm, boxrule=0pt, left=3mm, right=3mm, top=1.5mm, bottom=1.5mm,
   before skip=0pt, after skip=0pt]
@@ -340,7 +340,7 @@ replay-ratio fix): an indication of the trend, not a controlled comparison.}\par
 % steps: git log; CLAUDE.md; reports/*.md (no dates on purpose)
 {\small\setlength{\tabcolsep}{2.5pt}
 \begin{tabularx}{\linewidth}{@{}>{\bfseries\color{cMain}}l >{\raggedright\arraybackslash}X@{}}
-1 & The LSTM never learns, even with 5M steps. \\
+1 & The LSTM never learns (40 upd/collect), even with 5M steps. \\
 2 & Diagnosis: the recurrent critic fails when samples are reused too often (likely overfits). \\
 3 & Lower reuse (10 upd/collect) + 4M steps $\to$ LSTM learns (take-off 2.6M). \textcolor{cBad}{\textbf{Drake fails.}} \\
 4 & System ID $\to$ contact rand.\ $\to$ \textcolor{cGood}{\textbf{Drake 0.81}}. \\
