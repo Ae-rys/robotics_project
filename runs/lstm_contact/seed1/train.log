@@ -1,0 +1,61 @@
+AdroitHandRelocateDense-v1, AdroitHandHammerDense-v1, AdroitHandDoorDense-v1 environment's reward functions were updated in v1.2.1 without an environment version update. Therefore, use gymnasium-robotics==1.2.0 for v1 reproducibility or use v2 in gymnasium-robotics>=1.4.3. See https://github.com/Farama-Foundation/Gymnasium-Robotics/pull/220 for more details
+Run dir: D:\s2r\robotics_project\runs\lstm_contact\seed1  (device=cuda, cuda available=True)
+AdroitHandRelocateDense-v1, AdroitHandHammerDense-v1, AdroitHandDoorDense-v1 environment's reward functions were updated in v1.2.1 without an environment version update. Therefore, use gymnasium-robotics==1.2.0 for v1 reproducibility or use v2 in gymnasium-robotics>=1.4.3. See https://github.com/Farama-Foundation/Gymnasium-Robotics/pull/220 for more details
+AdroitHandRelocateDense-v1, AdroitHandHammerDense-v1, AdroitHandDoorDense-v1 environment's reward functions were updated in v1.2.1 without an environment version update. Therefore, use gymnasium-robotics==1.2.0 for v1 reproducibility or use v2 in gymnasium-robotics>=1.4.3. See https://github.com/Farama-Foundation/Gymnasium-Robotics/pull/220 for more details
+AdroitHandRelocateDense-v1, AdroitHandHammerDense-v1, AdroitHandDoorDense-v1 environment's reward functions were updated in v1.2.1 without an environment version update. Therefore, use gymnasium-robotics==1.2.0 for v1 reproducibility or use v2 in gymnasium-robotics>=1.4.3. See https://github.com/Farama-Foundation/Gymnasium-Robotics/pull/220 for more details
+AdroitHandRelocateDense-v1, AdroitHandHammerDense-v1, AdroitHandDoorDense-v1 environment's reward functions were updated in v1.2.1 without an environment version update. Therefore, use gymnasium-robotics==1.2.0 for v1 reproducibility or use v2 in gymnasium-robotics>=1.4.3. See https://github.com/Farama-Foundation/Gymnasium-Robotics/pull/220 for more details
+[rdpg] device=cuda recurrent=True recurrent_critic=True omniscient=True actor params=189,828
+== stage 0: domain=peng_contact  timesteps=4000000
+[eval @        0] nominal=0.08  peng_contact=0.08  mjtwin_A=0.08  mjtwin_B=0.08  mjtwin_C=0.08  mjtwin_D=0.08  mjtwin_E=0.08
+D:\s2r\.venv\Lib\site-packages\torch\nn\modules\rnn.py:1164: UserWarning: RNN module weights are not part of single contiguous chunk of memory. This means they need to be compacted at every call, possibly greatly increasing memory usage. To compact weights again call flatten_parameters(). (Triggered internally at C:\actions-runner\_work\pytorch\pytorch\aten\src\ATen\native\cudnn\RNN.cpp:1481.)
+  result = _VF.lstm(
+[eval @   100000] nominal=0.08  peng_contact=0.10  mjtwin_A=0.08  mjtwin_B=0.08  mjtwin_C=0.08  mjtwin_D=0.08  mjtwin_E=0.08
+[eval @   200000] nominal=0.08  peng_contact=0.08  mjtwin_A=0.08  mjtwin_B=0.08  mjtwin_C=0.08  mjtwin_D=0.08  mjtwin_E=0.08
+[eval @   300000] nominal=0.06  peng_contact=0.06  mjtwin_A=0.06  mjtwin_B=0.06  mjtwin_C=0.06  mjtwin_D=0.08  mjtwin_E=0.06
+[eval @   400000] nominal=0.08  peng_contact=0.08  mjtwin_A=0.08  mjtwin_B=0.08  mjtwin_C=0.08  mjtwin_D=0.08  mjtwin_E=0.08
+[eval @   500000] nominal=0.08  peng_contact=0.08  mjtwin_A=0.08  mjtwin_B=0.08  mjtwin_C=0.08  mjtwin_D=0.08  mjtwin_E=0.08
+[eval @   600000] nominal=0.06  peng_contact=0.06  mjtwin_A=0.06  mjtwin_B=0.06  mjtwin_C=0.06  mjtwin_D=0.06  mjtwin_E=0.06
+[eval @   700000] nominal=0.06  peng_contact=0.08  mjtwin_A=0.08  mjtwin_B=0.08  mjtwin_C=0.08  mjtwin_D=0.08  mjtwin_E=0.08
+[eval @   800000] nominal=0.06  peng_contact=0.06  mjtwin_A=0.06  mjtwin_B=0.06  mjtwin_C=0.06  mjtwin_D=0.08  mjtwin_E=0.08
+[eval @   900000] nominal=0.08  peng_contact=0.08  mjtwin_A=0.08  mjtwin_B=0.08  mjtwin_C=0.08  mjtwin_D=0.08  mjtwin_E=0.08
+[eval @  1000000] nominal=0.06  peng_contact=0.06  mjtwin_A=0.06  mjtwin_B=0.06  mjtwin_C=0.08  mjtwin_D=0.06  mjtwin_E=0.08
+[eval @  1100000] nominal=0.06  peng_contact=0.06  mjtwin_A=0.06  mjtwin_B=0.06  mjtwin_C=0.06  mjtwin_D=0.08  mjtwin_E=0.06
+[eval @  1200000] nominal=0.08  peng_contact=0.08  mjtwin_A=0.08  mjtwin_B=0.08  mjtwin_C=0.08  mjtwin_D=0.10  mjtwin_E=0.08
+[eval @  1300000] nominal=0.06  peng_contact=0.04  mjtwin_A=0.04  mjtwin_B=0.04  mjtwin_C=0.04  mjtwin_D=0.06  mjtwin_E=0.04
+[eval @  1400000] nominal=0.04  peng_contact=0.06  mjtwin_A=0.04  mjtwin_B=0.04  mjtwin_C=0.06  mjtwin_D=0.04  mjtwin_E=0.06
+[eval @  1500000] nominal=0.08  peng_contact=0.08  mjtwin_A=0.08  mjtwin_B=0.08  mjtwin_C=0.06  mjtwin_D=0.08  mjtwin_E=0.08
+[eval @  1600000] nominal=0.06  peng_contact=0.08  mjtwin_A=0.06  mjtwin_B=0.06  mjtwin_C=0.06  mjtwin_D=0.08  mjtwin_E=0.06
+[eval @  1700000] nominal=0.08  peng_contact=0.08  mjtwin_A=0.08  mjtwin_B=0.08  mjtwin_C=0.06  mjtwin_D=0.08  mjtwin_E=0.06
+[eval @  1800000] nominal=0.04  peng_contact=0.04  mjtwin_A=0.06  mjtwin_B=0.04  mjtwin_C=0.06  mjtwin_D=0.08  mjtwin_E=0.06
+[eval @  1900000] nominal=0.06  peng_contact=0.06  mjtwin_A=0.06  mjtwin_B=0.06  mjtwin_C=0.08  mjtwin_D=0.08  mjtwin_E=0.06
+[eval @  2000000] nominal=0.08  peng_contact=0.06  mjtwin_A=0.08  mjtwin_B=0.04  mjtwin_C=0.06  mjtwin_D=0.14  mjtwin_E=0.08
+[eval @  2100000] nominal=0.10  peng_contact=0.08  mjtwin_A=0.06  mjtwin_B=0.06  mjtwin_C=0.04  mjtwin_D=0.08  mjtwin_E=0.04
+[eval @  2200000] nominal=0.08  peng_contact=0.06  mjtwin_A=0.08  mjtwin_B=0.08  mjtwin_C=0.08  mjtwin_D=0.08  mjtwin_E=0.06
+[eval @  2300000] nominal=0.08  peng_contact=0.06  mjtwin_A=0.08  mjtwin_B=0.02  mjtwin_C=0.02  mjtwin_D=0.12  mjtwin_E=0.04
+[eval @  2400000] nominal=0.10  peng_contact=0.06  mjtwin_A=0.08  mjtwin_B=0.04  mjtwin_C=0.04  mjtwin_D=0.10  mjtwin_E=0.10
+[eval @  2500000] nominal=0.12  peng_contact=0.06  mjtwin_A=0.12  mjtwin_B=0.06  mjtwin_C=0.06  mjtwin_D=0.10  mjtwin_E=0.08
+[eval @  2600000] nominal=0.14  peng_contact=0.14  mjtwin_A=0.12  mjtwin_B=0.12  mjtwin_C=0.08  mjtwin_D=0.10  mjtwin_E=0.10
+[eval @  2700000] nominal=0.14  peng_contact=0.06  mjtwin_A=0.16  mjtwin_B=0.06  mjtwin_C=0.04  mjtwin_D=0.10  mjtwin_E=0.10
+[eval @  2800000] nominal=0.10  peng_contact=0.10  mjtwin_A=0.08  mjtwin_B=0.08  mjtwin_C=0.06  mjtwin_D=0.16  mjtwin_E=0.06
+[eval @  2900000] nominal=0.16  peng_contact=0.10  mjtwin_A=0.16  mjtwin_B=0.12  mjtwin_C=0.10  mjtwin_D=0.12  mjtwin_E=0.06
+[eval @  3000000] nominal=0.12  peng_contact=0.10  mjtwin_A=0.14  mjtwin_B=0.10  mjtwin_C=0.08  mjtwin_D=0.16  mjtwin_E=0.12
+[eval @  3100000] nominal=0.14  peng_contact=0.06  mjtwin_A=0.10  mjtwin_B=0.10  mjtwin_C=0.08  mjtwin_D=0.12  mjtwin_E=0.14
+[eval @  3200000] nominal=0.16  peng_contact=0.12  mjtwin_A=0.16  mjtwin_B=0.14  mjtwin_C=0.08  mjtwin_D=0.14  mjtwin_E=0.08
+[eval @  3300000] nominal=0.14  peng_contact=0.10  mjtwin_A=0.12  mjtwin_B=0.14  mjtwin_C=0.10  mjtwin_D=0.18  mjtwin_E=0.12
+[eval @  3400000] nominal=0.20  peng_contact=0.14  mjtwin_A=0.18  mjtwin_B=0.20  mjtwin_C=0.12  mjtwin_D=0.22  mjtwin_E=0.16
+[eval @  3500000] nominal=0.20  peng_contact=0.16  mjtwin_A=0.20  mjtwin_B=0.16  mjtwin_C=0.16  mjtwin_D=0.18  mjtwin_E=0.20
+[eval @  3600000] nominal=0.18  peng_contact=0.14  mjtwin_A=0.16  mjtwin_B=0.14  mjtwin_C=0.14  mjtwin_D=0.18  mjtwin_E=0.16
+[eval @  3700000] nominal=0.22  peng_contact=0.14  mjtwin_A=0.20  mjtwin_B=0.20  mjtwin_C=0.14  mjtwin_D=0.22  mjtwin_E=0.14
+[eval @  3800000] nominal=0.20  peng_contact=0.16  mjtwin_A=0.20  mjtwin_B=0.16  mjtwin_C=0.12  mjtwin_D=0.16  mjtwin_E=0.18
+[eval @  3900000] nominal=0.20  peng_contact=0.18  mjtwin_A=0.14  mjtwin_B=0.14  mjtwin_C=0.08  mjtwin_D=0.14  mjtwin_E=0.16
+[eval @  4000000] nominal=0.18  peng_contact=0.24  mjtwin_A=0.22  mjtwin_B=0.08  mjtwin_C=0.06  mjtwin_D=0.28  mjtwin_E=0.12
+Training done in 166.1 min (401 steps/s)
+      domain  success  success_se     ret  final_dist   n
+     nominal    0.250    0.030619 -41.080    0.162415 200
+peng_contact    0.225    0.029528 -41.575    0.192516 200
+    mjtwin_A    0.205    0.028546 -42.230    0.167607 200
+    mjtwin_B    0.150    0.025249 -43.990    0.199128 200
+    mjtwin_C    0.075    0.018625 -45.940    0.223027 200
+    mjtwin_D    0.175    0.026868 -43.595    0.157298 200
+    mjtwin_E    0.130    0.023780 -44.960    0.182869 200
+exit 0 
