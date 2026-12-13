@@ -63,7 +63,6 @@ budget and the roadmap.
   damping have almost no effect.
 - Drake as "reality" (`s2r/drake_fetch.py`): the nominal policy drops from 1.00 (MuJoCo) to 0.86 (Drake). The main
   cause is that the box tips over in Drake when pushed with friction 1, while it slides in MuJoCo.
-- The Table II experiments are running.
 - MuJoCo combines contact friction with `max`, and the Push table has friction 1. So in Push, puck friction values
   below 1 have no effect (`real_B`/`real_C` are not actually slippery). Push keeps this behaviour so that existing
   results stay comparable. Slide applies the friction to the table as well (`env.friction_on_table`). See `CLAUDE.md`.
